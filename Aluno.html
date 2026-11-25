@@ -4,6 +4,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <?!= incluir('Estilo'); ?>
+  <?!= incluir('Medicao'); ?>
   <style>
     main { max-width: 640px; }
     .ola { font-size: 1.5rem; }
@@ -86,12 +87,13 @@
     .texto-tda { white-space: normal !important; }
     #tda-titulo-trab { font-size: 1.1rem; font-weight: 700; }
     #aviso-saida {
-      position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100vw - 32px);
+      /* Acima da faixa amarela do Aluno Teste (z-index 50), para aparecer inteiro. */
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px);
       background: #c92a2a; color: #fff; padding: 12px 18px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600;
     }
   </style>
 </head>
-<body data-teste="<?= modoTeste ?>" data-rec="<?= rec ?>" data-como="<?= como ?>">
+<body data-teste="<?= modoTeste ?>" data-rec="<?= rec ?>" data-como="<?= como ?>" data-medir="<?= medir ?>">
   <div id="faixa-como" hidden style="position:sticky;top:0;z-index:50;background:#fff3bf;border-bottom:2px solid #f59f00;padding:8px 16px;font-size:.92rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <span style="flex:1">🧪 Você está como <strong id="faixa-como-nome"></strong>: tudo é gravado de verdade (fora das médias e dos relatórios).</span>
     <a class="btn mini" id="faixa-como-sair" target="_top">Sair do Aluno Teste</a>
@@ -359,12 +361,15 @@
         const r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha);
         if (COMO) r.comoAlunoTeste(COMO, fn, args); else r[fn](...args);
       };
-      const tentar = (n) => new Promise(executar)
+      const tentar = (n, ctx) => new Promise(executar)
         .catch((e) => {
+          e = Medicao.erroClaro(e); // sem mensagem (queda de conexão): texto claro em vez de "undefined"
           if (n >= 3 || !/bloqueio|lock/i.test(String(e && e.message))) throw e;
-          return new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 3500)).then(() => tentar(n + 1));
+          ctx.tentativas = n + 1;
+          return new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 3500)).then(() => tentar(n + 1, ctx));
         });
-      return tentar(0);
+      // Cronometrada para a aba ⚡ Desempenho do professor.
+      return Medicao.medir(fn, (ctx) => tentar(0, ctx));
     }
 
     function mostrar(id) {
@@ -489,7 +494,7 @@
         : '<p class="vazio" style="padding:8px 0">Nenhum questionário pendente. 🎉</p>';
 
       renderDiarias(estado.diarias);
-      renderMissoes(estado.missoes, estado.appUrl);
+      if (estado.missoesDepois) carregarMissoes(estado); else renderMissoes(estado.missoes, estado.appUrl);
 
       const SIT = { pendente: ['pendente-s', 'Pendente'], enviada: ['enviada', 'Enviada'], corrigida: ['corrigida', 'Corrigida'] };
       $('tdas').innerHTML = (estado.tdas || []).length
@@ -512,6 +517,21 @@
     }
 
     // ---------- Missões (jogos investigativos) ----------
+    // Painel em duas partes: o resto aparece antes; as missões (a parte mais pesada) chegam em seguida.
+    function carregarMissoes(estado) {
+      $('missoes-card').hidden = false;
+      $('missoes').innerHTML = '<p class="suave" style="margin:0">⏳ Carregando as missões…</p>';
+      chamar('alunoMissoesPainel').then((r) => {
+        estado.missoes = r.missoes;
+        estado.missoesDepois = false;
+        if (estadoAtual === estado) renderMissoes(r.missoes, r.appUrl);
+      }).catch(() => {
+        if (estadoAtual !== estado) return;
+        $('missoes').innerHTML = '<p class="suave" style="margin:0">Não deu para carregar as missões agora. <button class="btn mini" type="button" id="missoes-tentar">Tentar de novo</button></p>';
+        $('missoes-tentar').addEventListener('click', () => carregarMissoes(estado));
+      });
+    }
+
     function renderMissoes(m, app) {
       const t = m && m.trilha;
       const temCiclos = m && m.ciclos && m.ciclos.length;
@@ -766,6 +786,7 @@
     });
 
     $('tda-voltar').addEventListener('click', async () => {
+      salvarNoServidorTda(); // TDA com tempo: leva o que mudou desde o último salvamento
       mostrar('carregando');
       try { render(await chamar('alunoObterEstado')); } catch (e) { mostrarErro(e.message); }
     });
@@ -1120,16 +1141,32 @@
       mostrar('tda-view');
       if (podeEditar && t.monitorar !== false) iniciarMonitor('t:' + t.id); else pararMonitor(false);
       if (podeEditar && t.comTempo) iniciarRelogioTda(t); else pararRelogioTda();
+      // Só como Aluno Teste (faixa amarela): apagar tudo desta TDA para testar de novo.
+      if (COMO && (t.entrega || t.correcao || t.rascunho)) {
+        $('tda-entrega-atual').insertAdjacentHTML('beforeend', `<div class="cartao" style="border:2px dashed #f59f00">
+          <p class="pequeno" style="margin-top:0">🧪 <strong>Aluno Teste:</strong> apaga a entrega, a correção (nota e feedback) e os rascunhos desta TDA, para testar de novo. A recuperação não muda.</p>
+          <button class="btn perigo" type="button" id="tda-teste-apagar">🗑 Apagar o envio (teste)</button></div>`);
+        $('tda-teste-apagar').addEventListener('click', async (ev) => {
+          if (!confirm('Apagar a entrega, a correção e os rascunhos desta TDA do Aluno Teste?')) return;
+          ev.target.disabled = true;
+          try {
+            const novo = await chamar('alunoApagarTdaTeste', t.id);
+            apagarRascunhoTda(t.id);
+            renderTda(novo);
+          } catch (e) { alert(e.message); ev.target.disabled = false; }
+        });
+      }
     }
 
     // ---------- TDA com tempo: relógio, salvamento no servidor e anexos que sobem na hora ----------
     let relogioTda = null, salvamentoServidor = null, ultimoSalvo = '';
-    function pararRelogioTda() { clearInterval(relogioTda); relogioTda = null; clearTimeout(salvamentoServidor); }
+    function pararRelogioTda() { clearInterval(relogioTda); relogioTda = null; clearTimeout(salvamentoServidor); salvamentoServidor = null; }
     function conteudoFormTda() {
       return { titulo: $('tda-titulo-trab').value, texto: editorTda.innerText.trim() ? editorTda.innerHTML : '', formato: 'html', link: $('tda-link').value.trim() };
     }
     async function salvarNoServidorTda() {
       clearTimeout(salvamentoServidor);
+      salvamentoServidor = null;
       if (!tdaAtual || !tdaAtual.comTempo || $('tda-form').hidden) return;
       const dados = conteudoFormTda();
       const chave = JSON.stringify(dados);
@@ -1139,7 +1176,8 @@
         ultimoSalvo = chave;
         $('tda-rascunho').textContent = '💾 Salvo às ' + r.salvo_em + ' (continua de qualquer Chromebook).';
       } catch (e) {
-        $('tda-rascunho').textContent = '⚠️ ' + e.message;
+        $('tda-rascunho').textContent = '⚠️ Não deu para salvar no servidor agora: o texto está guardado neste Chromebook e o app tenta de novo em 1 minuto.';
+        agendarServidorTda();
       }
     }
     function iniciarRelogioTda(t) {
@@ -1250,11 +1288,11 @@
         } catch (e) { /* sem armazenamento: segue sem rascunho */ }
       }, 700);
     }
-    // TDA com tempo: também salva no servidor, alguns segundos depois de parar de digitar.
+    // TDA com tempo: também salva no servidor, no máximo a cada 1 minuto (neste Chromebook salva a cada tecla).
+    // Antes era 8 s depois de parar de digitar: milhares de chamadas que enchiam a fila do servidor em sala.
     function agendarServidorTda() {
-      if (!tdaAtual || !tdaAtual.comTempo) return;
-      clearTimeout(salvamentoServidor);
-      salvamentoServidor = setTimeout(salvarNoServidorTda, 8000);
+      if (!tdaAtual || !tdaAtual.comTempo || salvamentoServidor) return;
+      salvamentoServidor = setTimeout(() => { salvamentoServidor = null; salvarNoServidorTda(); }, 60000);
     }
     editorTda.addEventListener('input', () => { atualizarContagemTda(); salvarRascunhoTda(); agendarServidorTda(); });
     $('tda-titulo-trab').addEventListener('input', () => { salvarRascunhoTda(); agendarServidorTda(); });
@@ -1455,7 +1493,9 @@
       $('faixa-como').hidden = false;
       $('faixa-como-nome').textContent = 'Aluno Teste ' + COMO + 'º';
     }
+    Medicao.iniciar(COMO ? 'teste' : 'aluno');
     chamar('alunoObterEstado').then((estado) => {
+      Medicao.carga('_carga_aluno');
       if (COMO) $('faixa-como-sair').href = estado.appUrl;
       // Se as atividades (ou a TDA) já abriram, só guarda o painel para quando o aluno voltar.
       if (recInicial.aberto) estadoAtual = estado; else render(estado);

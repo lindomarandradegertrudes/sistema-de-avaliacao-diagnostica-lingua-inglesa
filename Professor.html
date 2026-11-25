@@ -4,6 +4,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <?!= incluir('Estilo'); ?>
+  <?!= incluir('Medicao'); ?>
   <style>
     .selo { display: inline-block; font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--borda); white-space: nowrap; }
     .selo.Iniciante { background: #ffe3e3; color: #c92a2a; }
@@ -45,7 +46,7 @@
     }
   </style>
 </head>
-<body>
+<body data-medir="<?= medir ?>">
   <header class="topo">
     <div class="marca">English Learning App <span>Painel do professor</span></div>
     <div class="suave pequeno"><?= email ?></div>
@@ -62,6 +63,7 @@
     <button data-aba="relatorios">Relatórios</button>
     <button data-aba="reljogos">Relatórios de jogos</button>
     <button data-aba="alunoteste">Aluno teste</button>
+    <button data-aba="desempenho">⚡ Desempenho</button>
     <button data-aba="config">Configurações</button>
   </nav>
 
@@ -235,6 +237,7 @@
     <?!= incluir('ProfDificuldades'); ?>
     <?!= incluir('ProfRelJogos'); ?>
     <?!= incluir('ProfAlunoTeste'); ?>
+    <?!= incluir('ProfDesempenho'); ?>
 
     <!-- Configurações -->
     <section id="aba-config" class="pilha" hidden>
@@ -354,11 +357,12 @@
     const DIFS = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' };
 
     function chamar(fn, ...args) {
-      return new Promise((ok, falha) => {
+      // Cronometrada para a aba ⚡ Desempenho.
+      return Medicao.medir(fn, () => new Promise((ok, falha) => {
         google.script.run
           .withSuccessHandler(ok)
-          .withFailureHandler((e) => { avisar(e.message, true); falha(e); })[fn](...args);
-      });
+          .withFailureHandler((e) => { e = Medicao.erroClaro(e); avisar(e.message, true); falha(e); })[fn](...args);
+      }));
     }
 
     let temporizador;
@@ -1025,6 +1029,7 @@
     }
 
     (async function iniciar() {
+      Medicao.iniciar('professor');
       try {
         const [resumo, alunos, questionarios] = await Promise.all([
           chamar('profResumo'), chamar('profListarAlunos'), chamar('profListarQuestionarios'),
@@ -1043,8 +1048,10 @@
         configurarDificuldades();
         configurarRelJogos();
         configurarAlunoTeste();
+        configurarDesempenho();
         $('carregando').hidden = true;
         abrirAba('turmas');
+        Medicao.carga('_carga_professor');
       } catch (e) {
         $('carregando').textContent = 'Erro ao carregar: ' + e.message;
       }

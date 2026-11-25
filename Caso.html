@@ -5,8 +5,9 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
   <?!= incluir('CasoEstilo'); ?>
+  <?!= incluir('Medicao'); ?>
 </head>
-<body data-caso="<?= casoId ?>" data-app="<?= appUrl ?>" data-como="<?= como ?>">
+<body data-caso="<?= casoId ?>" data-app="<?= appUrl ?>" data-como="<?= como ?>" data-medir="<?= medir ?>">
   <!-- Página do jogo. Este arquivo é um modelo: o código fica em CasoMotor (incluído sem processamento). -->
   <?!= incluir('CasoMotor'); ?>
 </body>

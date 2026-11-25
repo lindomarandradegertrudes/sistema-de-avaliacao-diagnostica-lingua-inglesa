@@ -31,7 +31,7 @@ function validarHabilidadesTda_(lista, serie) {
 }
 
 function lerRecuperacoes_() {
-  garantirAba_('Recuperacoes');
+  prepararAba_('Recuperacoes');
   return lerTabela_('Recuperacoes').map(function (r) {
     let dados = {};
     try { dados = r.dados_json ? JSON.parse(r.dados_json) : {}; } catch (e) { /* ignora */ }
@@ -318,7 +318,7 @@ const ATIVIDADES_REC = 10;
 const TIPOS_QUESTAO_REC = ['leitura', 'completar', 'erro'];
 
 function lerPacoteRec_(qid) {
-  garantirAba_('PacotesRec');
+  prepararAba_('PacotesRec');
   const l = lerTabela_('PacotesRec').filter(function (x) { return String(x.questionario_id) === qid; })[0];
   if (!l) return null;
   let itens = [];

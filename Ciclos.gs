@@ -23,7 +23,7 @@ function dataIso_(v) {
 }
 
 function lerCiclos_() {
-  garantirAba_('Ciclos');
+  prepararAba_('Ciclos');
   return lerTabela_('Ciclos').map(function (c) {
     let missoes = [], ext = {}, refs = {};
     try { missoes = JSON.parse(c.missoes_json || '[]'); } catch (e) { /* ignora */ }

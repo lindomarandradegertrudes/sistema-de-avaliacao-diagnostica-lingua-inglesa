@@ -298,7 +298,7 @@ function nomeHabilidade_(id) {
 }
 
 function fichasEditadas_() {
-  garantirAba_('Fichas');
+  prepararAba_('Fichas');
   const mapa = {};
   lerTabela_('Fichas').forEach(function (l) {
     try { mapa[String(l.hab_id)] = { ficha: JSON.parse(l.ficha_json), linha: l._linha, atualizado_em: String(l.atualizado_em) }; } catch (e) { /* ignora linha corrompida */ }
@@ -351,7 +351,7 @@ function habilidadesDoCaso_(caso) {
 }
 
 function fichasLidas_(email) {
-  garantirAba_('FichasLidas');
+  prepararAba_('FichasLidas');
   const lidas = {};
   lerTabela_('FichasLidas').forEach(function (l) { if (String(l.email).toLowerCase() === email) lidas[String(l.hab_id)] = true; });
   return lidas;

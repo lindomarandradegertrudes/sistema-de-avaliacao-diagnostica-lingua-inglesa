@@ -53,7 +53,7 @@ function buscarTda_(id) {
 }
 
 function lerEntregas_() {
-  garantirAba_('Entregas');
+  prepararAba_('Entregas');
   return lerTabela_('Entregas').map(function (e) {
     let anexos = [];
     let saidas = {};
@@ -194,6 +194,10 @@ function alunoTdas_(email, turma) {
 }
 
 function alunoAbrirTda(id) {
+  return comLeituraUnica_(function () { return alunoAbrirTda_(id); });
+}
+
+function alunoAbrirTda_(id) {
   const aluno = alunoAtual_();
   const q = buscarTda_(id);
   if (q.serie !== serieDaTurma_(aluno.turma) || q.status === 'rascunho') throw new Error('Esta TDA não está disponível para você.');
@@ -313,8 +317,18 @@ function aberturaTda_(q, turma, tolerancia) {
     ate: aberta ? Utilities.formatDate(new Date(a.aberto_ate), FUSO, 'HH:mm') : '' };
 }
 
-/** Dono do rascunho: o aluno (individual) ou o grupo ("g:turma:número"), igual à entrega. */
+/** Dono do rascunho: o aluno (individual) ou o grupo ("g:turma:número"), igual à entrega. Guardado 10 min (lê a aba Entregas). */
 function chaveRascunhoEntrega_(q, aluno) {
+  const k = 'chaveRasc:' + q.id + ':' + aluno.email;
+  let guardada = null;
+  try { guardada = CacheService.getScriptCache().get(k); } catch (e) { /* sem cache */ }
+  if (guardada) return guardada;
+  const chave = calcularChaveRascunho_(q, aluno);
+  try { CacheService.getScriptCache().put(k, chave, 600); } catch (e) { /* sem cache */ }
+  return chave;
+}
+
+function calcularChaveRascunho_(q, aluno) {
   const atual = lerEntregas_().filter(function (e) { return e.questionario_id === q.id && e.membros.indexOf(aluno.email) !== -1; })[0];
   if (atual) return atual.grupo != null ? 'g:' + atual.turma + ':' + atual.grupo : aluno.email;
   if (q.tda.modo === 'grupo') {
@@ -325,7 +339,7 @@ function chaveRascunhoEntrega_(q, aluno) {
 }
 
 function lerRascunhoEntrega_(qid, chave) {
-  garantirAba_('RascunhosEntrega');
+  prepararAba_('RascunhosEntrega');
   const linhas = lerTabela_('RascunhosEntrega').filter(function (l) { return String(l.questionario_id) === qid && String(l.chave) === chave; });
   const l = linhas[linhas.length - 1]; // se dois do grupo criaram ao mesmo tempo, vale a última
   if (!l) return null;
@@ -341,8 +355,8 @@ function rascunhoVazio_(r) { return !r.titulo && !r.texto && !r.link && !r.anexo
  * Grava o rascunho (cria ou atualiza a linha). Sem a trava única: cada rascunho é de um aluno ou grupo,
  * as linhas nunca são apagadas (enviar só esvazia) e, no grupo, vale o último salvamento.
  */
-function gravarRascunhoEntrega_(qid, chave, r, email) {
-  const atual = lerRascunhoEntrega_(qid, chave);
+function gravarRascunhoEntrega_(qid, chave, r, email, atualLido) {
+  const atual = atualLido === undefined ? lerRascunhoEntrega_(qid, chave) : atualLido;
   const linha = linhaDe_('RascunhosEntrega', {
     questionario_id: qid, chave: chave, titulo: r.titulo, texto: r.texto, formato: r.formato, link: r.link,
     anexos_json: JSON.stringify(r.anexos || []), atualizado_em: new Date(), atualizado_por: nomesPorEmail_()[email] || email,
@@ -376,7 +390,7 @@ function alunoSalvarRascunhoTda(id, dados) {
   gravarRascunhoEntrega_(q.id, chave, {
     titulo: String(dados.titulo || '').replace(/\s+/g, ' ').trim().slice(0, 200), texto: html && !textoPuroTda_(texto) ? '' : texto,
     formato: html ? 'html' : '', link: link, anexos: atual ? atual.anexos : [],
-  }, aluno.email);
+  }, aluno.email, atual || null);
   return { salvo_em: Utilities.formatDate(new Date(), FUSO, 'HH:mm') };
 }
 
@@ -413,6 +427,10 @@ function alunoRemoverAnexoRascunhoTda(id, anexoId) {
 // ============================================================
 
 function profTdaResultados(id) {
+  return comLeituraUnica_(function () { return profTdaResultados_(id); });
+}
+
+function profTdaResultados_(id) {
   exigirProfessor_();
   const q = buscarTda_(id);
   delete q._linha;

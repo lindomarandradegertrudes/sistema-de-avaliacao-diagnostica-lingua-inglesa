@@ -29,6 +29,7 @@ const CABECALHOS = {
   RascunhosTda: ['questionario_id', 'email', 'rascunho_json', 'criado_em'],
   Aberturas: ['questionario_id', 'turma', 'aberto_ate', 'aberto_em'],
   RascunhosEntrega: ['questionario_id', 'chave', 'titulo', 'texto', 'formato', 'link', 'anexos_json', 'atualizado_em', 'atualizado_por'],
+  Desempenho: ['registrado_em', 'pagina', 'itens_json'],
 };
 
 const CONFIG_PADRAO = [
@@ -110,19 +111,104 @@ function mostrarLink() {
 // Acesso à planilha
 // ============================================================
 
+/** A planilha é aberta uma vez por execução (abrir é caro e acontecia dezenas de vezes por clique). */
+var PLANILHA_MEMO_ = null;
 function planilha_() {
+  if (PLANILHA_MEMO_) return PLANILHA_MEMO_;
   const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
   if (!id) throw new Error('Sistema não instalado. Execute a função "instalar" no editor do Apps Script.');
-  return SpreadsheetApp.openById(id);
+  PLANILHA_MEMO_ = SpreadsheetApp.openById(id);
+  return PLANILHA_MEMO_;
 }
 
+/** Acesso para GRAVAR (ou mexer na estrutura): limpa o cache da aba, se ela estiver em cache. */
 function aba_(nome) {
+  invalidarCacheAba_(nome);
   return planilha_().getSheetByName(nome);
+}
+
+// ============================================================
+// Cache das abas que mudam pouco (até 1 minuto, decidido com o professor)
+// Leitura: lerTabela_ usa a memória desta execução e o CacheService (60 s, compactado em partes).
+// Gravação: toda gravação passa por aba_ / garantirAba_, que limpam o cache da aba na hora.
+// Busca por id que não acha no cache (ex.: treino recém-criado) relê a planilha antes de dar erro.
+// ============================================================
+
+const ABAS_EM_CACHE_ = { Casos: true, Questionarios: true, Turmas: true, Alunos: true, Config: true, Ciclos: true, Fichas: true };
+const CACHE_ABAS_SEG = 60;
+const PARTE_CACHE_ = 90000;
+var MEMO_TABELAS_ = {};
+var LEITURA_FRESCA_ = false;
+// Ações que só leem (abrir o painel, abrir caso/TDA, resultados): cada aba é lida uma vez por clique.
+var MEMO_LEITURA_ = false;
+
+function comLeituraUnica_(fn) {
+  const antes = MEMO_LEITURA_;
+  MEMO_LEITURA_ = true;
+  try { return fn(); } finally {
+    MEMO_LEITURA_ = antes;
+    if (!antes) MEMO_TABELAS_ = {};
+  }
+}
+
+function invalidarCacheAba_(nome) {
+  delete MEMO_TABELAS_[nome];
+  if (!ABAS_EM_CACHE_[nome]) return;
+  try { CacheService.getScriptCache().remove('tab:' + nome); } catch (e) { /* sem cache: segue */ }
 }
 
 /** Lê uma aba como lista de objetos. Datas viram texto (google.script.run não transporta Date). */
 function lerTabela_(nome) {
-  const valores = aba_(nome).getDataRange().getValues();
+  if (!ABAS_EM_CACHE_[nome]) {
+    // Abas que mudam o tempo todo (respostas, jogadas, entregas…): sem cache; nas ações só de leitura, uma leitura por clique.
+    if (!MEMO_LEITURA_ || LEITURA_FRESCA_) return lerTabelaPlanilha_(nome);
+    if (!MEMO_TABELAS_[nome]) MEMO_TABELAS_[nome] = lerTabelaPlanilha_(nome);
+    return MEMO_TABELAS_[nome].map(function (o) { return Object.assign({}, o); });
+  }
+  if (!MEMO_TABELAS_[nome]) MEMO_TABELAS_[nome] = LEITURA_FRESCA_ ? lerTabelaPlanilha_(nome) : lerTabelaCache_(nome);
+  // Cópia rasa: quem lê pode alterar os objetos sem estragar a memória.
+  return MEMO_TABELAS_[nome].map(function (o) { return Object.assign({}, o); });
+}
+
+function lerTabelaCache_(nome) {
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (e) { return lerTabelaPlanilha_(nome); }
+  try {
+    const n = Number(cache.get('tab:' + nome));
+    if (n > 0) {
+      const chaves = [];
+      for (let i = 0; i < n; i++) chaves.push('tab:' + nome + ':' + i);
+      const partes = cache.getAll(chaves);
+      if (chaves.every(function (k) { return partes[k]; })) {
+        const bytes = Utilities.base64Decode(chaves.map(function (k) { return partes[k]; }).join(''));
+        return JSON.parse(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8'));
+      }
+    }
+  } catch (e) { /* cache corrompido ou indisponível: lê a planilha */ }
+  const linhas = lerTabelaPlanilha_(nome);
+  try {
+    const texto = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(linhas), 'application/json')).getBytes());
+    const partes = {};
+    let n = 0;
+    for (let i = 0; i < texto.length; i += PARTE_CACHE_) partes['tab:' + nome + ':' + (n++)] = texto.slice(i, i + PARTE_CACHE_);
+    if (n <= 80) {
+      cache.putAll(partes, CACHE_ABAS_SEG);
+      cache.put('tab:' + nome, String(n), CACHE_ABAS_SEG);
+    }
+  } catch (e) { /* não coube no cache: tudo bem, só fica mais lento */ }
+  return linhas;
+}
+
+/** Linha do aluno na aba Alunos (ou undefined). Não achou no cache: relê a planilha (cadastro recente). */
+function alunoPorEmail_(email) {
+  const achar = function () { return lerTabela_('Alunos').filter(function (a) { return String(a.email).toLowerCase() === email; })[0]; };
+  let a = achar();
+  if (!a) { invalidarCacheAba_('Alunos'); a = achar(); }
+  return a;
+}
+
+function lerTabelaPlanilha_(nome) {
+  const valores = planilha_().getSheetByName(nome).getDataRange().getValues();
   const cab = valores.shift();
   return valores
     .map(function (linha, i) {
@@ -157,7 +243,15 @@ function listarTurmas_() {
 function comTrava_(fn) {
   const trava = LockService.getScriptLock();
   trava.waitLock(28000);
-  try { return fn(); } finally { trava.releaseLock(); }
+  // Dentro da trava, as abas em cache são lidas direto da planilha (gravações usam o número da linha).
+  const antes = LEITURA_FRESCA_;
+  LEITURA_FRESCA_ = true;
+  MEMO_TABELAS_ = {};
+  try { return fn(); } finally {
+    LEITURA_FRESCA_ = antes;
+    MEMO_TABELAS_ = {};
+    trava.releaseLock();
+  }
 }
 
 // ============================================================
@@ -210,6 +304,7 @@ function doGet(e) {
       tc.casoId = caso.replace(/[^\w-]/g, '');
       tc.appUrl = ScriptApp.getService().getUrl() + (modoTeste ? '?modo=teste' : '');
       tc.como = como;
+      tc.medir = medicaoLigada_() ? '1' : '';
       return tc.evaluate().setTitle('English Learning App – Missions')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
@@ -219,6 +314,8 @@ function doGet(e) {
     t.email = email;
     t.modoTeste = modoTeste ? '1' : '';
     t.como = como;
+    // Medição de desempenho (aba ⚡ Desempenho): o navegador só envia se estiver ligada.
+    t.medir = medicaoLigada_() ? '1' : '';
     // ?rec=<id da TDA>: vindo do fim dos treinos da recuperação, abre direto as 10 atividades.
     t.rec = e && e.parameter ? String(e.parameter.rec || '').replace(/[^\w-]/g, '') : '';
     return t.evaluate()
@@ -264,11 +361,27 @@ function validarTurma_(turma) {
 // Área do aluno
 // ============================================================
 
+/** Painel do aluno em duas partes: este devolve o que é leve; as missões vêm em seguida (alunoMissoesPainel). */
 function alunoObterEstado() {
+  return comLeituraUnica_(alunoObterEstado_);
+}
+
+/** Missões, ciclos, Trilha Base e Meu reforço (a parte mais pesada do painel), pedidas logo depois. */
+function alunoMissoesPainel() {
+  return comLeituraUnica_(function () {
+    const email = usuarioAtual_();
+    validarAluno_(email, lerConfig_());
+    const aluno = alunoPorEmail_(email);
+    if (!aluno) throw new Error('Cadastro não encontrado. Recarregue a página.');
+    return { missoes: alunoMissoes_(email, String(aluno.turma)), appUrl: ScriptApp.getService().getUrl() };
+  });
+}
+
+function alunoObterEstado_() {
   const email = usuarioAtual_();
   const cfg = lerConfig_();
   validarAluno_(email, cfg);
-  const aluno = lerTabela_('Alunos').filter(function (a) { return String(a.email).toLowerCase() === email; })[0];
+  const aluno = alunoPorEmail_(email);
   return {
     email: email,
     cadastroAberto: String(cfg.cadastro_aberto).toUpperCase() !== 'NÃO' && String(cfg.cadastro_aberto).toUpperCase() !== 'NAO',
@@ -278,7 +391,8 @@ function alunoObterEstado() {
     questionarios: aluno ? pendentesDoAluno_(email, String(aluno.turma)) : [],
     tdas: aluno ? alunoTdas_(email, String(aluno.turma)) : [],
     diarias: aluno ? alunoDiarias_(email, String(aluno.turma), cfg) : null,
-    missoes: aluno ? alunoMissoes_(email, String(aluno.turma)) : null,
+    missoes: null,
+    missoesDepois: !!aluno,
     appUrl: ScriptApp.getService().getUrl(),
   };
 }
@@ -294,6 +408,7 @@ function alunoCadastrar(nome, turma) {
   validarTurma_(turma);
 
   comTrava_(function () {
+    invalidarCacheAba_('Alunos');
     const existe = lerTabela_('Alunos').some(function (a) { return String(a.email).toLowerCase() === email; });
     if (existe) throw new Error('Você já está cadastrado. Recarregue a página.');
     const agora = new Date();

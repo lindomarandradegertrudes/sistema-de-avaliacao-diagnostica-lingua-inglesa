@@ -78,16 +78,19 @@
   /* Fila na trava do servidor ("Tempo limite do bloqueio"): nada foi gravado; espera um pouco e tenta de novo (até 3 vezes). */
   function chamar(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
-    var tentar = function (n) {
+    var tentar = function (n, ctx) {
       return new Promise(function (ok, falha) {
         var r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha);
         if (COMO) r.comoAlunoTeste(COMO, fn, args); else r[fn].apply(r, args);
       }).catch(function (e) {
+        e = Medicao.erroClaro(e); /* sem mensagem (queda de conexão): texto claro */
         if (n >= 3 || !/bloqueio|lock/i.test(String(e && e.message))) throw e;
-        return new Promise(function (ok) { setTimeout(ok, 1500 + Math.random() * 3500); }).then(function () { return tentar(n + 1); });
+        ctx.tentativas = n + 1;
+        return new Promise(function (ok) { setTimeout(ok, 1500 + Math.random() * 3500); }).then(function () { return tentar(n + 1, ctx); });
       });
     };
-    return tentar(0);
+    /* Cronometrada para a aba ⚡ Desempenho do professor. */
+    return Medicao.medir(fn, function (ctx) { return tentar(0, ctx); });
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
@@ -865,7 +868,9 @@
   }
 
   if (!CASO_ID) { erro('Caso não informado.'); return; }
+  Medicao.iniciar(COMO ? 'teste' : 'caso');
   chamar('alunoAbrirCaso', CASO_ID).then(function (r) {
+    Medicao.carga('_carga_caso');
     C = r.caso; J = r.jogada; PROF = !!r.professor || !!r.teste; TESTE = !!r.teste; PAT = r.patente; TRI = r.trilha || null; CIC = r.ciclo || null; REC = r.recuperacao || null;
     if (r.appUrl) APP = r.appUrl;
     S.concluidoAoAbrir = J.status === 'concluido';

@@ -16,7 +16,7 @@ function codigoAlunoIa_(email) {
 }
 
 function lerRascunhosIa_(qid) {
-  garantirAba_('RascunhosTda');
+  prepararAba_('RascunhosTda');
   const res = {};
   lerTabela_('RascunhosTda').forEach(function (l) {
     if (String(l.questionario_id) !== qid) return;

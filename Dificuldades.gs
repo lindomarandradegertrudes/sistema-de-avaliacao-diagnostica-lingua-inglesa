@@ -20,12 +20,13 @@ function pesoTempo_(texto) {
 }
 
 /** Lê uma vez tudo o que o cálculo precisa. */
-function contextoDificuldades_() {
+/** email (opcional): só as jogadas desse aluno (bem mais leve); sem email, as de todos (mapa da turma, relatórios). */
+function contextoDificuldades_(email) {
   const questionarios = {};
   lerQuestionarios_().forEach(function (q) { questionarios[q.id] = q; });
   const casos = {};
   lerCasos_().forEach(function (c) { casos[c.id] = c; });
-  return { questionarios: questionarios, respostas: lerRespostas_(), jogadas: lerJogadas_(), casos: casos };
+  return { questionarios: questionarios, respostas: lerRespostas_(), jogadas: email ? jogadasDoAluno_(email, false) : lerJogadas_(), casos: casos };
 }
 
 function fonteDoCaso_(c) {
@@ -147,7 +148,7 @@ function profFichaHabilidades(email) {
   const a = lerTabela_('Alunos').filter(function (x) { return String(x.email).toLowerCase() === email; })[0];
   if (!a) throw new Error('Aluno não encontrado.');
   const serie = serieDaTurma_(String(a.turma));
-  return { nome: String(a.nome), turma: String(a.turma), perfil: perfilDoAluno_(email, serie, contextoDificuldades_()) };
+  return { nome: String(a.nome), turma: String(a.turma), perfil: perfilDoAluno_(email, serie, contextoDificuldades_(email)) };
 }
 
 // ============================================================
@@ -212,7 +213,7 @@ function alunoNovoReforco() {
   const eu = jogador_();
   if (eu.professor || eu.teste) throw new Error('O "Meu reforço" é montado para cada aluno.');
   const serie = serieDaTurma_(eu.turma);
-  const ctx = contextoDificuldades_();
+  const ctx = contextoDificuldades_(eu.email);
   const treinos = treinosDoAluno_(eu.email, ctx.casos);
   const ultimo = treinos[treinos.length - 1];
   if (ultimo) {

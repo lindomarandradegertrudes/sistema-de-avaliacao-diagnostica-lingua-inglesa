@@ -24,7 +24,7 @@ function serieDaTurma_(turma) {
 
 function lerQuestionarios_() {
   // Acrescenta no cabeçalho da planilha as colunas novas (ex.: tempo_min) na primeira leitura.
-  garantirAba_('Questionarios');
+  prepararAba_('Questionarios');
   return lerTabela_('Questionarios').map(function (q) {
     let dados = [];
     try { dados = JSON.parse(q.questoes_json || '[]'); } catch (e) { /* célula corrompida: trata como vazio */ }
@@ -45,7 +45,9 @@ function lerQuestionarios_() {
 }
 
 function buscarQuestionario_(id) {
-  const q = lerQuestionarios_().filter(function (x) { return x.id === id; })[0];
+  const achar = function () { return lerQuestionarios_().filter(function (x) { return x.id === id; })[0]; };
+  let q = achar();
+  if (!q) { invalidarCacheAba_('Questionarios'); q = achar(); }
   if (!q) throw new Error('Questionário não encontrado. Recarregue a página.');
   return q;
 }
@@ -180,7 +182,7 @@ function pendentesDoAluno_(email, turma, tolerancia) {
 
 /** Aberturas por turma: { "questionario|turma": { _linha, aberto_ate (ms) } }. */
 function lerAberturas_() {
-  garantirAba_('Aberturas');
+  prepararAba_('Aberturas');
   const res = {};
   lerTabela_('Aberturas').forEach(function (l) {
     res[String(l.questionario_id) + '|' + String(l.turma)] = { _linha: l._linha, aberto_ate: Number(l.aberto_ate) || 0 };
@@ -191,7 +193,7 @@ function lerAberturas_() {
 function alunoAtual_() {
   const email = usuarioAtual_();
   validarAluno_(email, lerConfig_());
-  const aluno = lerTabela_('Alunos').filter(function (a) { return String(a.email).toLowerCase() === email; })[0];
+  const aluno = alunoPorEmail_(email);
   if (!aluno) throw new Error('Cadastro não encontrado. Recarregue a página.');
   return { email: email, turma: String(aluno.turma) };
 }
@@ -371,7 +373,8 @@ function profAbrirQuestionarioTurmas(id, turmas) {
   const alvo = (turmas || []).map(String).filter(function (t) { return validas.indexOf(t) !== -1; });
   if (!alvo.length) throw new Error('Marque pelo menos uma turma do ' + q.serie + ' ano.');
   comTrava_(function () {
-    if (q.status !== 'aberto') aba_('Questionarios').getRange(q._linha, CABECALHOS.Questionarios.indexOf('status') + 1).setValue('aberto');
+    const atual = buscarQuestionario_(id); // dentro da trava: a linha certa da planilha
+    if (atual.status !== 'aberto') aba_('Questionarios').getRange(atual._linha, CABECALHOS.Questionarios.indexOf('status') + 1).setValue('aberto');
     gravarAberturas_(q.id, alvo, Date.now() + q.tempo * 60 * 1000);
   });
   return profListarQuestionarios();

@@ -1,0 +1,93 @@
+<!-- Aba "⚡ Desempenho": quanto tempo cada ação leva em sala (incluída em Professor.html) -->
+<section id="aba-desempenho" class="pilha" hidden>
+  <div class="cartao pilha">
+    <div class="linha" style="flex-wrap:wrap;gap:8px">
+      <h2 style="margin:0">⚡ Desempenho</h2>
+      <span id="dz-status" class="pequeno"></span>
+      <span class="espaco"></span>
+      <select id="dz-dias" style="width:auto">
+        <option value="1">Hoje</option>
+        <option value="7">Últimos 7 dias</option>
+        <option value="30">Últimos 30 dias</option>
+      </select>
+      <button class="btn" id="dz-atualizar" type="button">↻ Atualizar</button>
+      <button class="btn" id="dz-ligar" type="button"></button>
+      <button class="btn perigo" id="dz-apagar" type="button">Apagar medições</button>
+    </div>
+    <p class="suave pequeno" style="margin:0">
+      Enquanto estiver ligada, o app cronometra cada ação (no Chromebook do aluno e no seu) e envia em pacotes, a cada poucos minutos.
+      Não guarda nomes nem e-mails. <strong>Típico</strong> = metade das vezes foi mais rápido que isso; <strong>lentas</strong> = 9 em cada 10 vezes foi mais rápido que isso.
+      O <strong>ping</strong> é uma chamada vazia: mostra quanto é só a rede + o Google, sem trabalho do app.
+    </p>
+  </div>
+  <div id="dz-conteudo"></div>
+</section>
+
+<script>
+  const dz = { dados: null };
+  const NOMES_ACAO = {
+    _ping: '📶 Ping (só rede + Google)',
+    _carga_aluno: 'Carregar a página do aluno', _carga_caso: 'Carregar a página do caso', _carga_professor: 'Carregar o painel do professor',
+    alunoObterEstado: 'Abrir o painel do aluno', alunoAbrirCaso: 'Abrir um caso / treino', alunoVerificar: 'Conferir um cadeado', alunoDica: 'Pedir dica',
+    alunoNovaJogada: 'Jogar de novo', alunoNovoReforco: 'Montar o Meu reforço', alunoMarcarFichasLidas: 'Marcar ficha lida', alunoEnviarFinal: 'Enviar a frase final',
+    alunoAbrirQuestionario: 'Abrir questionário', alunoResponder: 'Enviar questionário', alunoAbrirTda: 'Abrir TDA', alunoEnviarTda: 'Enviar TDA',
+    alunoSalvarRascunhoTda: 'Salvar rascunho da TDA', alunoAnexarRascunhoTda: 'Anexar arquivo na TDA', alunoRecuperacaoProximo: 'Recuperação: próximo treino',
+    alunoRecAvaliacao: 'Recuperação: abrir atividades', alunoRecResponder: 'Recuperação: responder', alunoFichaHabilidade: 'Abrir ficha 📖',
+    profResumo: 'Painel: turmas', profListarAlunos: 'Painel: alunos', profListarQuestionarios: 'Painel: questionários', profTdaResultados: 'Resultados da TDA',
+    profCorrigirTda: 'Salvar correção da TDA', profResultados: 'Resultados do questionário', profRelatorioGeral: 'Relatórios', profListarCiclos: 'Jogos: ciclos',
+  };
+  const NOMES_PAGINA = { aluno: '👩‍🎓 Alunos', teste: '🧪 Aluno Teste (você)', caso: '🕵️ Tela dos casos e treinos', professor: '👩‍🏫 Painel do professor' };
+
+  const seg = (ms) => (ms == null ? '—' : (ms / 1000).toFixed(1).replace('.', ',') + ' s');
+  const cor = (ms) => (ms == null ? '' : ms >= 5000 ? 'color:#c92a2a;font-weight:700' : ms >= 2000 ? 'color:#e67700;font-weight:600' : 'color:#2b8a3e');
+
+  function renderDesempenho() {
+    const d = dz.dados;
+    $('dz-status').innerHTML = d.ligada ? '<span class="jog-sit aberto">Ligada</span>' : '<span class="jog-sit nao">Desligada</span>';
+    $('dz-ligar').textContent = d.ligada ? 'Desligar' : 'Ligar';
+    $('dz-ligar').className = 'btn' + (d.ligada ? '' : ' primario');
+    if (!d.linhas.length) {
+      $('dz-conteudo').innerHTML = `<div class="cartao vazio">Nenhuma medição ${d.dias === 1 ? 'hoje' : 'no período'}. ${d.ligada ? 'Use o app normalmente em sala; as medições chegam a cada poucos minutos.' : 'Ligue a medição para começar.'}</div>`;
+      return;
+    }
+    const ping = d.linhas.filter((l) => l.f === '_ping');
+    const pingTxt = ping.length ? ping.map((p) => `${NOMES_PAGINA[p.pagina] || p.pagina}: típico <strong style="${cor(p.mediana)}">${seg(p.mediana)}</strong>, lentas ${seg(p.p90)}`).join(' · ') : 'sem ping ainda';
+    const paginas = [...new Set(d.linhas.map((l) => l.pagina))];
+    $('dz-conteudo').innerHTML = `<div class="cartao pequeno">📶 <strong>Rede + Google (ping):</strong> ${pingTxt}.<br>
+        <span class="suave">Se uma ação leva bem mais que o ping, o tempo extra é trabalho do app (é aí que dá para melhorar). ${d.pacotes} pacote(s) de medições.</span></div>` +
+      paginas.map((p) => `<div class="cartao tabela-rolagem"><h3 style="margin-top:0">${NOMES_PAGINA[p] || esc(p)}</h3>
+        <table class="pequeno"><thead><tr><th>Ação</th><th>Vezes</th><th>Típico</th><th>Lentas (90%)</th><th>Pior</th><th>Erros</th><th>Fila</th></tr></thead>
+        <tbody>${d.linhas.filter((l) => l.pagina === p && l.f !== '_ping').map((l) => `<tr>
+          <td>${esc(NOMES_ACAO[l.f] || l.f)}</td><td>${l.n}</td>
+          <td style="${cor(l.mediana)}">${seg(l.mediana)}</td><td style="${cor(l.p90)}">${seg(l.p90)}</td><td style="${cor(l.max)}">${seg(l.max)}</td>
+          <td>${l.erros ? `<strong style="color:#c92a2a">${l.erros}</strong>` : '0'}</td><td>${l.filas || 0}</td></tr>
+          ${(l.motivos || []).length ? `<tr><td colspan="7" class="suave" style="padding-top:0;border-top:0">⚠️ Motivo dos erros: ${l.motivos.map(esc).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>`).join('') +
+      '<p class="suave pequeno">Verde: até 2 s · Laranja: 2 a 5 s · Vermelho: 5 s ou mais. "Fila" = vezes em que a ação esperou a trava do servidor e tentou de novo.</p>';
+  }
+
+  async function carregarDesempenho() {
+    $('dz-conteudo').innerHTML = '<div class="carregando">Carregando…</div>';
+    try {
+      dz.dados = await chamar('profDesempenho', Number($('dz-dias').value));
+      renderDesempenho();
+    } catch (e) {
+      $('dz-conteudo').innerHTML = '';
+    }
+  }
+
+  function configurarDesempenho() {
+    document.querySelector('.abas button[data-aba="desempenho"]').addEventListener('click', carregarDesempenho);
+    $('dz-dias').addEventListener('change', carregarDesempenho);
+    $('dz-atualizar').addEventListener('click', carregarDesempenho);
+    $('dz-ligar').addEventListener('click', (ev) => comBotao(ev.target, async () => {
+      dz.dados = await chamar('profLigarMedicao', !dz.dados.ligada);
+      $('dz-dias').value = '1';
+      renderDesempenho();
+      avisar(dz.dados.ligada ? 'Medição ligada. Recarregue as páginas dos alunos (F5) para começar a medir.' : 'Medição desligada.');
+    }));
+    $('dz-apagar').addEventListener('click', (ev) => {
+      if (!confirm('Apagar todas as medições de desempenho?')) return;
+      comBotao(ev.target, async () => { dz.dados = await chamar('profApagarDesempenho'); $('dz-dias').value = '1'; renderDesempenho(); });
+    });
+  }
+</script>

@@ -17,8 +17,14 @@ const SERIE_TODAS = 'todas';
 /** Cria a aba na primeira vez que for usada (não precisa reinstalar a planilha). */
 const ABAS_CONFERIDAS_ = {};
 
-/** Cria a aba na primeira vez que for usada e acrescenta colunas novas ao cabeçalho (não precisa reinstalar). */
+/** Para GRAVAR: limpa o cache da aba e garante que ela existe com o cabeçalho certo. */
 function garantirAba_(nome) {
+  invalidarCacheAba_(nome);
+  return prepararAba_(nome);
+}
+
+/** Cria a aba na primeira vez que for usada e acrescenta colunas novas ao cabeçalho (não precisa reinstalar). Só leitura: não limpa o cache. */
+function prepararAba_(nome) {
   const ss = planilha_();
   let aba = ss.getSheetByName(nome);
   const cab = CABECALHOS[nome];
@@ -41,7 +47,7 @@ function garantirAba_(nome) {
 // ============================================================
 
 function lerCasos_() {
-  garantirAba_('Casos');
+  prepararAba_('Casos');
   return lerTabela_('Casos').map(function (c) {
     let dados = {};
     try { dados = JSON.parse(c.dados_json || '{}'); } catch (e) { /* caso corrompido: fica sem travas */ }
@@ -54,14 +60,16 @@ function lerCasos_() {
 }
 
 function buscarCaso_(id) {
-  const c = lerCasos_().filter(function (x) { return x.id === String(id); })[0];
+  const achar = function () { return lerCasos_().filter(function (x) { return x.id === String(id); })[0]; };
+  let c = achar();
+  if (!c) { invalidarCacheAba_('Casos'); c = achar(); } // recém-criado (treino, reforço): relê a planilha
   if (!c) throw new Error('Caso não encontrado.');
   return c;
 }
 
 /** Jogadas da planilha. As do modo Aluno teste (turma TESTE) só vêm quando incluirTeste = true. */
 function lerJogadas_(incluirTeste) {
-  garantirAba_('Jogadas');
+  prepararAba_('Jogadas');
   return lerTabela_('Jogadas').filter(function (j) { return incluirTeste || String(j.turma) !== TURMA_TESTE; }).map(function (j) {
     let estado = null;
     try { estado = JSON.parse(j.estado_json || 'null'); } catch (e) { /* ignora */ }
@@ -70,6 +78,45 @@ function lerJogadas_(incluirTeste) {
       numero: Number(j.numero) || 1, status: String(j.status), pontos: Number(j.pontos) || 0, total: Number(j.total) || 100,
       estado: estado, final_texto: String(j.final_texto || ''), final_feedback: String(j.final_feedback || ''),
       iniciado_em: String(j.iniciado_em), atualizado_em: String(j.atualizado_em), concluido_em: String(j.concluido_em || ''),
+    };
+  });
+}
+
+/**
+ * Jogadas de UM aluno, sem ler o histórico dos cadeados de todos os alunos (a parte pesada da aba):
+ * lê as colunas leves de todas as linhas e o histórico (estado_json) só das linhas deste aluno.
+ */
+function jogadasDoAluno_(email, incluirTeste) {
+  const aba = prepararAba_('Jogadas');
+  const n = aba.getLastRow() - 1;
+  if (n < 1) return [];
+  const cab = CABECALHOS.Jogadas;
+  const leves = aba.getRange(2, 1, n, 8).getValues();
+  const colData = cab.indexOf('iniciado_em') + 1;
+  const datas = aba.getRange(2, colData, n, 3).getValues();
+  const minhas = [];
+  leves.forEach(function (v, i) {
+    if (String(v[2]).toLowerCase() === email && v[0] !== '' && (incluirTeste || String(v[3]) !== TURMA_TESTE)) minhas.push(i);
+  });
+  const colEstado = cab.indexOf('estado_json') + 1;
+  let estados;
+  if (!minhas.length) estados = [];
+  else if (minhas.length <= 80 && typeof aba.getRangeList === 'function') {
+    const letra = String.fromCharCode(64 + colEstado);
+    estados = aba.getRangeList(minhas.map(function (i) { return letra + (i + 2); })).getRanges().map(function (r) { return r.getValue(); });
+  } else {
+    const coluna = aba.getRange(2, colEstado, n, 1).getValues();
+    estados = minhas.map(function (i) { return coluna[i][0]; });
+  }
+  const data = function (v) { return v instanceof Date ? Utilities.formatDate(v, FUSO, 'dd/MM/yyyy HH:mm') : String(v || ''); };
+  return minhas.map(function (i, k) {
+    const v = leves[i], d = datas[i];
+    let estado = null;
+    try { estado = JSON.parse(estados[k] || 'null'); } catch (e) { /* ignora */ }
+    return {
+      _linha: i + 2, id: String(v[0]), caso_id: String(v[1]), email: String(v[2]).toLowerCase(), turma: String(v[3]),
+      numero: Number(v[4]) || 1, status: String(v[5]), pontos: Number(v[6]) || 0, total: Number(v[7]) || 100,
+      estado: estado, final_texto: '', final_feedback: '', iniciado_em: data(d[0]), atualizado_em: data(d[1]), concluido_em: data(d[2]),
     };
   });
 }
@@ -268,7 +315,7 @@ function jogador_() {
   const cfg = lerConfig_();
   if (ehProfessor_(email, cfg)) return { email: email, turma: 'PROF', professor: true };
   validarAluno_(email, cfg);
-  const aluno = lerTabela_('Alunos').filter(function (a) { return String(a.email).toLowerCase() === email; })[0];
+  const aluno = alunoPorEmail_(email);
   if (aluno) return { email: email, turma: String(aluno.turma), professor: false };
   if (testeLigado_(cfg)) return { email: email, turma: TURMA_TESTE, professor: false, teste: true };
   throw new Error('Cadastro não encontrado. Abra o English Learning App e faça seu cadastro.');
@@ -398,7 +445,7 @@ function degrauAtualDoAluno_(email, casos, jogadas) {
 /** Painel do aluno: ciclos (valem nota), casos livres do ano e Trilha Base. */
 function alunoMissoes_(email, turma) {
   const serie = serieDaTurma_(turma);
-  const ctx = contextoDificuldades_();
+  const ctx = contextoDificuldades_(email);
   const jogadas = ctx.jogadas;
   const casos = Object.keys(ctx.casos).map(function (k) { return ctx.casos[k]; });
   const degrau = degrauAtualDoAluno_(email, casos, jogadas);
@@ -443,9 +490,14 @@ function alunoMissoes_(email, turma) {
 
 /** Abre o caso: continua a jogada em andamento ou mostra a última concluída. */
 function alunoAbrirCaso(id) {
+  return comLeituraUnica_(function () { return alunoAbrirCaso_(id); });
+}
+
+function alunoAbrirCaso_(id) {
   const eu = jogador_();
   const caso = buscarCaso_(id);
-  const jogadas = lerJogadas_(eu.teste);
+  // Só as jogadas deste aluno (o professor, que testa, também só as dele).
+  const jogadas = jogadasDoAluno_(eu.email, eu.teste);
   let trilha = null, ciclo = null, painel = null;
   if (!eu.professor && !eu.teste) {
     if (caso.serie !== SERIE_TODAS && caso.serie !== serieDaTurma_(eu.turma)) throw new Error('Este caso é de outra série.');
@@ -544,6 +596,11 @@ function alunoVerificar(jogadaId, indice, respostas) {
     const x = minhaJogada_(jogadaId);
     const j = x.j, caso = x.caso, eu = x.eu;
     indice = Number(indice);
+    // Clique repetido (ou pedido repetido pela rede) num cadeado que já abriu: mostra o resultado, sem erro.
+    const jaAberta = j.estado.travas[indice];
+    if (indice < j.estado.atual && jaAberta && jaAberta.aberta) {
+      return { resultado: jaAberta.revelada ? 'revelado' : 'certo', msg: '', jogada: visaoJogada_(caso, j) };
+    }
     if (j.status !== 'andamento') throw new Error('Esta jogada já terminou.');
     if (indice !== j.estado.atual) throw new Error('Este cadeado não é o atual. Recarregue a página.');
     const t = j.estado.travas[indice];

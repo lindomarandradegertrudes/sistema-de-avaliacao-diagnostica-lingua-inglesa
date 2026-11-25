@@ -71,3 +71,26 @@ function profLinksAlunoTeste() {
   const url = ScriptApp.getService().getUrl();
   return SERIES_ALUNO_TESTE.map(function (s) { return { serie: s, nome: nomeAlunoTeste_(s), turma: turmaAlunoTeste_(s), link: url + '?como=' + s.charAt(0) }; });
 }
+
+/**
+ * Botão "🗑 Apagar o envio (teste)" da TDA, só como Aluno Teste: apaga a entrega, a correção (nota e feedback),
+ * o rascunho salvo e o rascunho da correção com IA. A TDA volta a ficar pendente. A recuperação não muda
+ * (para ela há o "🔄 Zerar recuperação" no painel). Os anexos ficam no Drive.
+ */
+function alunoApagarTdaTeste(id) {
+  const aluno = alunoAtual_();
+  if (!ehEmailAlunoTeste_(aluno.email)) throw new Error('Só o Aluno Teste pode apagar o envio.');
+  const q = buscarTda_(id);
+  const chave = q.tempo ? chaveRascunhoEntrega_(q, aluno) : '';
+  comTrava_(function () {
+    const apagar = function (aba, linhas) { linhas.sort(function (a, b) { return b - a; }).forEach(function (l) { aba.deleteRow(l); }); };
+    // Entrega: só se todos os integrantes forem alunos de teste.
+    apagar(garantirAba_('Entregas'), lerEntregas_().filter(function (e) {
+      return e.questionario_id === id && e.membros.indexOf(aluno.email) !== -1 && e.membros.every(ehEmailAlunoTeste_);
+    }).map(function (e) { return e._linha; }));
+    apagar(aba_('Respostas'), lerRespostas_().filter(function (r) { return r.questionario_id === id && r.email === aluno.email; }).map(function (r) { return r._linha; }));
+    apagarRascunhosIa_(id, [aluno.email]);
+  });
+  if (chave && lerRascunhoEntrega_(id, chave)) gravarRascunhoEntrega_(id, chave, { titulo: '', texto: '', formato: '', link: '', anexos: [] }, aluno.email);
+  return alunoAbrirTda(id);
+}
