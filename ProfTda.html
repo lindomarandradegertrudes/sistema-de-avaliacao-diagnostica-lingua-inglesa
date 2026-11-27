@@ -322,7 +322,7 @@
   }
 
   // ---------- 🤖 Correção com IA (opcional): pedido em lotes para o claude.ai e rascunhos ----------
-  const iaTda = { lotes: [], aberto: false };
+  const iaTda = { lotes: [], textos: [], aberto: false };
 
   function renderCorrecaoIa() {
     const d = tdaEstado.dados;
@@ -377,10 +377,26 @@
     </div>`;
   }
 
-  async function copiarTextoTda(texto, campo) {
-    try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* sem permissão: usa a seleção */ }
+  /**
+   * Copia JÁ, no mesmo instante do clique (sem esperar o servidor): o Chrome só deixa copiar logo depois do clique.
+   * Por isso o texto precisa estar pronto antes; se não estiver, quem chama busca e pede um 2º clique.
+   */
+  function copiarTextoTda(texto, campo) {
     campo.hidden = false; campo.value = texto; campo.focus(); campo.select();
-    try { return document.execCommand('copy'); } catch (e) { return false; }
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(texto).catch(() => {});
+    return ok;
+  }
+
+  // Busca os pedidos dos lotes em segundo plano, logo depois de "Preparar lotes", para a cópia ser imediata.
+  async function prepararTextosLotes(id) {
+    const lotes = iaTda.lotes;
+    for (let i = 0; i < lotes.length; i++) {
+      if (iaTda.lotes !== lotes) return;
+      if (iaTda.textos[i]) continue;
+      try { iaTda.textos[i] = await chamar('profPedidoCorrecaoIa', id, lotes[i]); } catch (e) { return; }
+    }
   }
 
   // ---------- Recuperação (por ciclo) ----------
@@ -653,12 +669,25 @@
       }
       const lote = ev.target.closest('[data-ia-lote]');
       if (lote) {
-        const emails = iaTda.lotes[Number(lote.dataset.iaLote)];
+        const i = Number(lote.dataset.iaLote);
+        const rotulo = `📋 Copiar lote ${i + 1} (${iaTda.lotes[i].length})`;
+        if (iaTda.textos[i]) {
+          // Texto já pronto: copia no próprio clique.
+          const ok = copiarTextoTda(iaTda.textos[i], $('ia-pedido'));
+          lote.textContent = '✔ ' + rotulo;
+          avisar(ok ? 'Lote ' + (i + 1) + ' copiado. Cole numa conversa NOVA do claude.ai (Ctrl+V) e depois cole a resposta aqui.' : 'O texto do lote está selecionado abaixo: copie com Ctrl+C.');
+          return;
+        }
+        const lotes = iaTda.lotes;
         comBotao(lote, async () => {
-          const texto = await chamar('profPedidoCorrecaoIa', id, emails);
-          const ok = await copiarTextoTda(texto, $('ia-pedido'));
-          lote.textContent = '✔ ' + lote.textContent.replace(/^✔ /, '');
-          avisar(ok ? 'Pedido copiado. Cole numa conversa NOVA do claude.ai (Ctrl+V) e depois cole a resposta aqui.' : 'Selecione o texto do pedido e copie com Ctrl+C.');
+          const texto = await chamar('profPedidoCorrecaoIa', id, lotes[i]);
+          if (iaTda.lotes !== lotes) return;
+          iaTda.textos[i] = texto;
+          $('ia-pedido').hidden = false; $('ia-pedido').value = texto;
+        }).then(() => {
+          if (!iaTda.textos[i]) return;
+          lote.textContent = '👉 ' + rotulo + ': clique de novo';
+          avisar('Lote ' + (i + 1) + ' pronto. Clique de novo no botão do lote para copiar.');
         });
         return;
       }
@@ -671,7 +700,9 @@
         if (!emails.length) { avisar('Marque pelo menos um aluno com texto.', true); return; }
         const n = tdaEstado.dados.correcaoIa.lote;
         iaTda.lotes = [];
+        iaTda.textos = [];
         for (let i = 0; i < emails.length; i += n) iaTda.lotes.push(emails.slice(i, i + n));
+        prepararTextosLotes(id);
         $('ia-lotes').innerHTML = iaTda.lotes.map((l, i) => `<button class="btn mini" data-ia-lote="${i}">📋 Copiar lote ${i + 1} (${l.length})</button>`).join('') +
           '<span class="suave pequeno">Um lote por conversa do claude.ai; importe a resposta de cada lote.</span>';
         return;
@@ -681,10 +712,11 @@
         if (!texto) { avisar('Cole a resposta do claude.ai no campo.', true); return; }
         comBotao(b, async () => {
           const r = await chamar('profImportarCorrecaoIa', id, texto);
-          const lotes = iaTda.lotes, lotesHtml = $('ia-lotes') ? $('ia-lotes').innerHTML : '';
+          const lotes = iaTda.lotes, textos = iaTda.textos, lotesHtml = $('ia-lotes') ? $('ia-lotes').innerHTML : '';
           tdaEstado.dados = r.dados;
           renderTda();
           iaTda.lotes = lotes;
+          iaTda.textos = textos;
           if ($('ia-lotes')) $('ia-lotes').innerHTML = lotesHtml;
           $('ia-avisos').innerHTML = `<p>✅ ${r.importados} rascunho(s) importado(s).</p>` + (r.avisos.length ? `<ul>${r.avisos.map((a) => `<li>⚠️ ${esc(a)}</li>`).join('')}</ul>` : '');
           avisar(r.importados + ' rascunho(s) importado(s). Confira com 👁 ver.');
@@ -747,14 +779,22 @@
     });
     async function acaoPacoteRec(acao, b, id) {
       if (acao === 'pedido') {
+        const campo = $('rec-pedido');
+        if (b.dataset.pronto === id && campo.value) {
+          // Texto já buscado: copia no próprio clique.
+          const ok = copiarTextoTda(campo.value, campo);
+          avisar(ok ? 'Pedido copiado. Cole no claude.ai (Ctrl+V) e depois cole a resposta aqui.' : 'O pedido está selecionado abaixo: copie com Ctrl+C.');
+          return;
+        }
+        const rotulo = b.textContent;
         comBotao(b, async () => {
-          const texto = await chamar('profPedidoRecuperacao', id);
-          const campo = $('rec-pedido');
-          campo.value = texto;
-          let ok = false;
-          try { await navigator.clipboard.writeText(texto); ok = true; } catch (e) { /* sem permissão: usa a seleção */ }
-          if (!ok) { campo.hidden = false; campo.focus(); campo.select(); try { ok = document.execCommand('copy'); } catch (e) { ok = false; } }
-          avisar(ok ? 'Pedido copiado. Cole no claude.ai (Ctrl+V) e depois cole a resposta aqui.' : 'Selecione o texto do pedido e copie com Ctrl+C.');
+          campo.value = await chamar('profPedidoRecuperacao', id);
+          campo.hidden = false;
+          b.dataset.pronto = id;
+        }).then(() => {
+          if (b.dataset.pronto !== id) return;
+          b.textContent = '👉 ' + rotulo.replace(/^👉 /, '') + ': clique de novo para copiar';
+          avisar('Pedido pronto. Clique de novo no botão para copiar.');
         });
       } else if (acao === 'importar') {
         const texto = $('rec-resposta').value.trim();
