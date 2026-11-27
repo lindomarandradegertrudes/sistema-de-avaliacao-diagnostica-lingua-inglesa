@@ -355,3 +355,74 @@ function profReabrirPeriodo(id) {
   });
   return lerPeriodos_().map(function (p) { delete p._linha; return p; });
 }
+
+// ---------- Planilha por turma (a qualquer momento) ----------
+
+const CORES_PLANILHA_DIARIAS = { E: '#d3f9d8', N: '#ffe3e3', D: '#f1f3f5', verde: '#b2f2bb', amarelo: '#ffec99', laranja: '#ffd8a8', vermelho: '#ffc9c9' };
+
+/** Nome de aba válido no Sheets (sem [ ] * ? / \ : e até 100 caracteres). */
+function nomeAbaPlanilha_(t) {
+  return String(t).replace(/[\[\]\*\?\/\:]/g, '-').slice(0, 100) || 'Turma';
+}
+
+/**
+ * Gera uma planilha nova no Drive com as Entregas Diárias do período escolhido: uma aba por turma
+ * (sem as turmas e alunos TESTE), uma coluna por aula (E entregou · N não entregou · D dispensado · vazio pendente)
+ * e os totais com a cor e o bônus. Não fecha o período nem muda nada no app.
+ */
+function profPlanilhaDiarias(periodoId) {
+  exigirProfessor_();
+  const faixas = faixasDiarias_(lerConfig_());
+  const p = lerPeriodos_().filter(function (x) { return x.id === periodoId; })[0];
+  if (!p) throw new Error('Escolha um período.');
+  const aulas = lerAulas_().filter(function (a) { return a.data >= p.inicio && a.data <= p.fim; })
+    .sort(function (a, b) { return a.data.localeCompare(b.data); });
+  const marc = {};
+  lerMarcacoes_().forEach(function (m) { marc[m.aula_id + '|' + m.email] = m.status; });
+  const alunos = lerTabela_('Alunos').filter(function (a) { return !ehEmailAlunoTeste_(String(a.email).toLowerCase()); });
+
+  const turmas = turmasReais_().map(function (t) { return String(t.turma); }).filter(function (turma) {
+    return alunos.some(function (a) { return String(a.turma) === turma; });
+  });
+  if (!turmas.length) throw new Error('Nenhum aluno cadastrado nas turmas.');
+
+  const ss = SpreadsheetApp.create('Entregas diárias – ' + p.nome + ' (gerada em ' + Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm') + ')');
+  const usados = {};
+  turmas.forEach(function (turma, i) {
+    const aulasT = aulas.filter(function (a) { return a.turma === turma; });
+    const daTurma = alunos.filter(function (a) { return String(a.turma) === turma; })
+      .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+    const cab = ['Aluno'].concat(aulasT.map(function (a) { return a.data.slice(8, 10) + '/' + a.data.slice(5, 7); }),
+      ['Entregues', 'Aulas válidas', 'Dispensadas', 'Pendentes', 'Entregas (%)', 'Cor', 'Bônus']);
+    const fundos = [cab.map(function () { return '#dbe4ff'; })];
+    const linhas = daTurma.map(function (a) {
+      const email = String(a.email).toLowerCase();
+      const st = aulasT.map(function (x) { return marc[x.id + '|' + email] || ''; });
+      const r = resumoDiarias_(aulasT, function (aulaId) { return marc[aulaId + '|' + email] || ''; }, faixas);
+      const cor = r.cor || '';
+      fundos.push([null].concat(st.map(function (s) { return CORES_PLANILHA_DIARIAS[s] || null; }),
+        [null, null, null, null, null, CORES_PLANILHA_DIARIAS[cor] || null, null]));
+      return [String(a.nome)].concat(st, [r.entregues, r.total, r.dispensadas, r.pendentes,
+        r.percentual === null ? '' : r.percentual, cor ? cor : 'sem aulas', r.bonus === null ? 0 : r.bonus]);
+    });
+    let nome = nomeAbaPlanilha_(turma);
+    while (usados[nome]) nome += '_';
+    usados[nome] = true;
+    const aba = i === 0 ? ss.getSheets()[0].setName(nome) : ss.insertSheet(nome);
+    const dados = [cab].concat(linhas);
+    const faixa = aba.getRange(1, 1, dados.length, cab.length);
+    faixa.setValues(dados);
+    faixa.setBackgrounds(fundos);
+    aba.getRange(1, 1, 1, cab.length).setFontWeight('bold');
+    if (aulasT.length) {
+      aba.getRange(1, 2, dados.length, aulasT.length).setHorizontalAlignment('center');
+      // A descrição de cada aula aparece ao passar o mouse sobre a data.
+      aba.getRange(1, 2, 1, aulasT.length).setNotes([aulasT.map(function (a) { return a.descricao || ''; })]);
+    }
+    aba.setFrozenRows(1);
+    aba.setFrozenColumns(1);
+    aba.autoResizeColumns(1, cab.length);
+    aba.getRange(dados.length + 2, 1).setValue('E = entregou · N = não entregou · D = dispensado (não conta) · vazio = pendente (não conta).');
+  });
+  return ss.getUrl();
+}

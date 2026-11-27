@@ -135,7 +135,9 @@
       <div><strong>${esc(d.periodo.nome)}</strong> <span class="suave">· ${dataBr(d.periodo.inicio)} a ${dataBr(d.periodo.fim)} · ${d.aulas.length} aula(s) registradas na ${esc(d.turma)}</span>
         ${fechado ? `<div class="pequeno" style="color:var(--perigo)">Período fechado em ${esc(d.periodo.fechado_em)} — marcações bloqueadas.${d.periodo.planilha_url ? ` <a href="${esc(d.periodo.planilha_url)}" target="_blank" rel="noopener">Abrir planilha do bônus</a>` : ''}</div>` : ''}</div>
       <span class="espaco"></span>
+      <button class="btn" id="dia-planilha" title="Cria uma planilha nova no seu Drive, com uma aba por turma e uma coluna por aula. Não fecha o período.">📊 Planilha por turma</button>
       ${fechado ? '<button class="btn" id="dia-reabrir">Reabrir período</button>' : '<button class="btn" id="dia-fechar">Fechar período e gerar planilha</button>'}`;
+    $('dia-planilha').onclick = gerarPlanilhaDiarias;
     if ($('dia-fechar')) $('dia-fechar').onclick = fecharPeriodo;
     if ($('dia-reabrir')) $('dia-reabrir').onclick = reabrirPeriodo;
 
@@ -239,6 +241,17 @@
       const url = await chamar('profFecharPeriodo', p.id);
       await carregarDiarias(p.id);
       avisar('Período fechado. Planilha criada no seu Drive.');
+      window.open(url, '_blank', 'noopener');
+    });
+  }
+  // Planilha do período escolhido, uma aba por turma: pode gerar quantas vezes quiser (cada vez cria uma nova).
+  async function gerarPlanilhaDiarias(ev) {
+    const p = dia.dados.periodo;
+    const botao = ev.target;
+    await salvarPendentes();
+    comBotao(botao, async () => {
+      const url = await chamar('profPlanilhaDiarias', p.id);
+      avisar('Planilha "' + p.nome + '" criada no seu Drive.');
       window.open(url, '_blank', 'noopener');
     });
   }

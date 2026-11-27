@@ -1176,8 +1176,13 @@
         ultimoSalvo = chave;
         $('tda-rascunho').textContent = '💾 Salvo às ' + r.salvo_em + ' (continua de qualquer Chromebook).';
       } catch (e) {
-        $('tda-rascunho').textContent = '⚠️ Não deu para salvar no servidor agora: o texto está guardado neste Chromebook e o app tenta de novo em 1 minuto.';
-        agendarServidorTda();
+        if (/não está aberta agora|não está mais recebendo/.test(e.message)) {
+          // A TDA fechou para esta turma: não adianta tentar de novo a cada minuto; mostra o motivo uma vez.
+          $('tda-rascunho').textContent = '⚠️ ' + e.message;
+        } else {
+          $('tda-rascunho').textContent = '⚠️ Não deu para salvar no servidor agora: o texto está guardado neste Chromebook e o app tenta de novo em 1 minuto.';
+          agendarServidorTda();
+        }
       }
     }
     function iniciarRelogioTda(t) {

@@ -238,8 +238,12 @@ function alunoEnviarTda(id, dados) {
   const aluno = alunoAtual_();
   const q = buscarTda_(id);
   if (q.serie !== serieDaTurma_(aluno.turma)) throw new Error('Esta TDA não é da sua série.');
-  if (q.status !== 'aberto') throw new Error('Esta TDA não está mais recebendo entregas.');
-  if (q.tempo && !aberturaTda_(q, aluno.turma, TOLERANCIA_ENVIO_MS).aberta) throw new Error('A TDA não está aberta agora: o seu trabalho continua salvo para a próxima aula.');
+  // Fechada na 1ª leitura? Confere de novo sem cache antes de recusar, e diz o motivo.
+  if (q.status !== 'aberto' || (q.tempo && !aberturaTda_(q, aluno.turma, TOLERANCIA_ENVIO_MS).aberta)) {
+    const c = tdaAbertaConferida_(q, aluno.turma, TOLERANCIA_ENVIO_MS);
+    if (c.q.status !== 'aberto') throw new Error('Esta TDA não está mais recebendo entregas (' + c.motivo + ').');
+    if (!c.aberta) throw new Error('A TDA não está aberta agora (' + c.motivo + '): o seu trabalho continua salvo para a próxima aula.');
+  }
   const chaveRasc = q.tempo ? chaveRascunhoEntrega_(q, aluno) : '';
   const rasc = q.tempo ? lerRascunhoEntrega_(q.id, chaveRasc) : null;
 
@@ -366,14 +370,37 @@ function gravarRascunhoEntrega_(qid, chave, r, email, atualLido) {
   else aba.appendRow(linha);
 }
 
+/** Por que a TDA não está aberta para a turma (vai na mensagem do aluno e na aba ⚡ Desempenho). */
+function motivoTdaFechada_(q, turma) {
+  if (q.status !== 'aberto') return 'a TDA está ' + ({ encerrado: 'encerrada', rascunho: 'em rascunho' }[q.status] || '"' + q.status + '"');
+  const a = lerAberturas_()[q.id + '|' + turma];
+  if (!a) return 'a turma ' + turma + ' não foi aberta';
+  return 'a turma ' + turma + ' fechou às ' + Utilities.formatDate(new Date(a.aberto_ate), FUSO, 'HH:mm');
+}
+
+/**
+ * A TDA está aberta para a turma? Se a 1ª leitura disser que não, confere de novo direto na planilha
+ * (sem cache) antes de recusar: uma cópia desatualizada não pode bloquear o aluno.
+ * Devolve { q (a versão conferida), aberta, motivo }.
+ */
+function tdaAbertaConferida_(q, turma, tolerancia) {
+  if (q.status === 'aberto' && aberturaTda_(q, turma, tolerancia).aberta) return { q: q, aberta: true, motivo: '' };
+  invalidarCacheAba_('Questionarios');
+  invalidarCacheAba_('Aberturas');
+  const fresco = buscarTda_(q.id);
+  const aberta = fresco.status === 'aberto' && aberturaTda_(fresco, turma, tolerancia).aberta;
+  return { q: fresco, aberta: aberta, motivo: aberta ? '' : motivoTdaFechada_(fresco, turma) };
+}
+
 /** Confere que a TDA com tempo está aberta para a turma do aluno (com a tolerância de envio). */
 function tdaComTempoAberta_(id) {
   const aluno = alunoAtual_();
   const q = buscarTda_(id);
   if (q.serie !== serieDaTurma_(aluno.turma)) throw new Error('Esta TDA não é da sua série.');
   if (!q.tempo) throw new Error('Esta TDA não tem tempo de abertura.');
-  if (!aberturaTda_(q, aluno.turma, TOLERANCIA_ENVIO_MS).aberta) throw new Error('A TDA não está aberta agora: o rascunho não foi salvo.');
-  return { aluno: aluno, q: q };
+  const c = tdaAbertaConferida_(q, aluno.turma, TOLERANCIA_ENVIO_MS);
+  if (!c.aberta) throw new Error('A TDA não está aberta agora (' + c.motivo + '): o rascunho não foi salvo no servidor, mas continua guardado neste Chromebook.');
+  return { aluno: aluno, q: c.q };
 }
 
 /** Salvamento automático do texto, título e link (TDA com tempo). */
