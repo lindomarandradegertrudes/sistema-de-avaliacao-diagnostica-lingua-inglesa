@@ -115,10 +115,44 @@ function mostrarLink() {
 var PLANILHA_MEMO_ = null;
 function planilha_() {
   if (PLANILHA_MEMO_) return PLANILHA_MEMO_;
+  const t0 = Date.now();
   const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
   if (!id) throw new Error('Sistema não instalado. Execute a função "instalar" no editor do Apps Script.');
   PLANILHA_MEMO_ = SpreadsheetApp.openById(id);
+  marcarTempo_('abrir a planilha', Date.now() - t0);
   return PLANILHA_MEMO_;
+}
+
+// ============================================================
+// Medição por dentro (aba ⚡ Desempenho): quanto cada ação do professor gasta em cada parte no servidor
+// (abrir a planilha, ler cada aba, usar o cache, esperar a trava). Não muda o funcionamento:
+// o tempo de cada parte volta junto com a resposta (_tempos) e a página envia com as outras medições.
+// ============================================================
+
+var TEMPOS_ = null;
+
+function marcarTempo_(nome, ms) {
+  if (!TEMPOS_) return;
+  const t = TEMPOS_[nome] || (TEMPOS_[nome] = [0, 0]);
+  t[0] += ms;
+  t[1]++;
+}
+
+/** Cronometra as partes de fn; se a resposta for um objeto, leva os tempos junto (em _tempos). */
+function comTempos_(fn) {
+  if (TEMPOS_) return fn();
+  TEMPOS_ = {};
+  const t0 = Date.now();
+  try {
+    const r = fn();
+    if (r && typeof r === 'object' && !Array.isArray(r)) {
+      marcarTempo_('total no servidor', Date.now() - t0);
+      r._tempos = TEMPOS_;
+    }
+    return r;
+  } finally {
+    TEMPOS_ = null;
+  }
 }
 
 /** Acesso para GRAVAR (ou mexer na estrutura): limpa o cache da aba, se ela estiver em cache. */
@@ -189,6 +223,7 @@ function lerTabela_(nome) {
 function lerTabelaCache_(nome) {
   let cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) { return lerTabelaPlanilha_(nome); }
+  const t0 = Date.now();
   try {
     const n = Number(cache.get('tab:' + nome));
     if (n > 0) {
@@ -197,11 +232,15 @@ function lerTabelaCache_(nome) {
       const partes = cache.getAll(chaves);
       if (chaves.every(function (k) { return partes[k]; })) {
         const bytes = Utilities.base64Decode(chaves.map(function (k) { return partes[k]; }).join(''));
-        return JSON.parse(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8'));
+        const doCache = JSON.parse(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8'));
+        marcarTempo_('cache ' + nome, Date.now() - t0);
+        return doCache;
       }
     }
   } catch (e) { /* cache corrompido ou indisponível: lê a planilha */ }
+  marcarTempo_('cache ' + nome + ' (vazio)', Date.now() - t0);
   const linhas = lerTabelaPlanilha_(nome);
+  const t1 = Date.now();
   try {
     const texto = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(linhas), 'application/json')).getBytes());
     const partes = {};
@@ -212,6 +251,7 @@ function lerTabelaCache_(nome) {
       cache.put('tab:' + nome, String(n), CACHE_ABAS_SEG);
     }
   } catch (e) { /* não coube no cache: tudo bem, só fica mais lento */ }
+  marcarTempo_('guardar no cache ' + nome, Date.now() - t1);
   return linhas;
 }
 
@@ -224,7 +264,10 @@ function alunoPorEmail_(email) {
 }
 
 function lerTabelaPlanilha_(nome) {
-  const valores = planilha_().getSheetByName(nome).getDataRange().getValues();
+  const ss = planilha_();
+  const t0 = Date.now();
+  const valores = ss.getSheetByName(nome).getDataRange().getValues();
+  marcarTempo_('ler ' + nome, Date.now() - t0);
   const cab = valores.shift();
   return valores
     .map(function (linha, i) {
@@ -258,7 +301,9 @@ function listarTurmas_() {
 
 function comTrava_(fn) {
   const trava = LockService.getScriptLock();
+  const t0 = Date.now();
   trava.waitLock(28000);
+  marcarTempo_('esperar a trava', Date.now() - t0);
   // Dentro da trava, as abas em cache são lidas direto da planilha (gravações usam o número da linha).
   const antes = LEITURA_FRESCA_;
   LEITURA_FRESCA_ = true;
@@ -453,6 +498,10 @@ function grupoDoAluno_(email, turma) {
 // ============================================================
 
 function profResumo() {
+  return comTempos_(function () { return profResumo_(); });
+}
+
+function profResumo_() {
   exigirProfessor_();
   const cfg = lerConfig_();
   const alunos = lerTabela_('Alunos');

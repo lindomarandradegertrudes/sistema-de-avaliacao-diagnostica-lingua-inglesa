@@ -61,6 +61,10 @@ function habilidadesParaIa_(q) {
 
 /** Texto do pedido de um lote (até 10 alunos). */
 function profPedidoCorrecaoIa(id, emails) {
+  return comTempos_(function () { return profPedidoCorrecaoIa_(id, emails); });
+}
+
+function profPedidoCorrecaoIa_(id, emails) {
   exigirProfessor_();
   const q = buscarTda_(id);
   if (q.tda.modo === 'grupo') throw new Error('A correção com IA é só para TDAs individuais.');
@@ -146,6 +150,10 @@ function profPedidoCorrecaoIa(id, emails) {
 
 /** Confere a resposta do claude.ai e guarda os rascunhos. Devolve { dados, importados, avisos }. */
 function profImportarCorrecaoIa(id, texto) {
+  return comTempos_(function () { return profImportarCorrecaoIa_(id, texto); });
+}
+
+function profImportarCorrecaoIa_(id, texto) {
   exigirProfessor_();
   const q = buscarTda_(id);
   if (q.tda.modo === 'grupo') throw new Error('A correção com IA é só para TDAs individuais.');
@@ -251,9 +259,16 @@ function validarFeedbackIa_(f, q) {
 
 /** Apaga rascunhos (depois de publicar ou ao descartar). Chamar dentro de comTrava_. */
 function apagarRascunhosIa_(id, emails) {
-  const r = lerRascunhosIa_(id);
   const aba = garantirAba_('RascunhosTda');
-  excluirLinhas_(aba, emails.map(function (e) { return r[e] && r[e]._linha; }).filter(Boolean));
+  const n = aba.getLastRow() - 1;
+  if (n < 1) return;
+  // Só as 2 primeiras colunas (TDA e e-mail): não precisa ler os rascunhos inteiros para achar as linhas.
+  const alvos = emails.map(function (e) { return String(e).toLowerCase(); });
+  const linhas = [];
+  aba.getRange(2, 1, n, 2).getValues().forEach(function (v, i) {
+    if (String(v[0]) === id && alvos.indexOf(String(v[1]).toLowerCase()) !== -1) linhas.push(i + 2);
+  });
+  excluirLinhas_(aba, linhas);
 }
 
 function profDescartarRascunhoIa(id, email) {

@@ -305,7 +305,7 @@
         ${e ? `<div class="tda-entrega">
             <div class="suave pequeno">Enviado por ${esc(e.enviadoPor)} · ${esc(e.atualizado_em)}</div>
             ${e.titulo ? `<div><strong>${esc(e.titulo)}</strong></div>` : ''}
-            ${e.texto ? `<div class="trecho">${esc(e.formato === 'html' ? textoPuroTdaProf(e.texto) : e.texto)}</div>` : ''}
+            ${e.temTexto ? `<div class="trecho">${esc(e.trecho)}</div>` : ''}
             ${e.link ? `<div>🔗 <a href="${esc(e.link)}" target="_blank" rel="noopener">abrir link</a></div>` : ''}
             ${e.anexos.length ? `<div>📎 ${e.anexos.length} anexo(s)</div>` : ''}
           </div>` : ''}
@@ -504,6 +504,18 @@
   }
 
   // ---------- Correção ----------
+  // A lista de Resultados traz só um trecho de cada entrega; o texto inteiro vem ao abrir a correção (e fica guardado).
+  function abrirCorrecaoComTexto(unidade, soEmail, botao) {
+    const e = unidade.entrega;
+    if (!e || !e.temTexto || e.texto != null) { abrirCorrecao(unidade, soEmail); return; }
+    comBotao(botao, async () => {
+      const r = await chamar('profEntregaTda', tdaEstado.dados.questionario.id, e.turma, e.chave);
+      e.texto = r.texto;
+      e.formato = r.formato;
+      abrirCorrecao(unidade, soEmail);
+    });
+  }
+
   function abrirCorrecao(unidade, soEmail) {
     const q = tdaEstado.dados.questionario;
     const alvos = soEmail ? unidade.membros.filter((m) => m.email === soEmail) : unidade.membros;
@@ -675,8 +687,8 @@
     $('tda-lista').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
-      if (b.dataset.corrigir !== undefined) abrirCorrecao(tdaEstado.unidades[Number(b.dataset.corrigir)]);
-      if (b.dataset.ajustar !== undefined) abrirCorrecao(tdaEstado.unidades[Number(b.dataset.ajustar)], b.dataset.email);
+      if (b.dataset.corrigir !== undefined) abrirCorrecaoComTexto(tdaEstado.unidades[Number(b.dataset.corrigir)], null, b);
+      if (b.dataset.ajustar !== undefined) abrirCorrecaoComTexto(tdaEstado.unidades[Number(b.dataset.ajustar)], b.dataset.email, b);
     });
     $('tda-ia').addEventListener('change', (ev) => {
       if (ev.target.id === 'ia-todos') document.querySelectorAll('#tda-ia [data-ia-aluno]:not(:disabled)').forEach((c) => (c.checked = ev.target.checked));

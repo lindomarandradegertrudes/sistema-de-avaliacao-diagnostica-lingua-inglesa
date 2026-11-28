@@ -103,10 +103,16 @@ function avaliacaoPublica_(r) {
 function recuperacoesDaTda_(id) {
   const agora = Date.now();
   const habs = buscarTda_(id).tda.habilidades || [];
-  const jogadas = jogadasRec_(null);
+  const recs = recuperacoesAtualizadas_(id, null);
+  // Os treinos (aba Jogadas, a mais pesada) só importam se alguém já começou a recuperação.
+  const jogadas = recs.some(comecouRecuperacao_) ? jogadasRec_(null) : {};
   const res = {};
-  recuperacoesAtualizadas_(id, null).forEach(function (r) { res[r.email] = situacaoRecuperacao_(r, agora, habs, jogadas); });
+  recs.forEach(function (r) { res[r.email] = situacaoRecuperacao_(r, agora, habs, jogadas); });
   return res;
+}
+
+function comecouRecuperacao_(r) {
+  return !!(r.dados && (r.dados.iniciada_em || Object.keys(r.dados.treinos || {}).length));
 }
 
 /** Recuperação de um aluno numa TDA (ou null). */
@@ -142,6 +148,10 @@ function alvosRecuperacao_(q, emails) {
 
 /** Indica (ou tira a indicação de) alunos para a recuperação. Quem já começou não pode ser retirado. */
 function profIndicarRecuperacao(id, emails, indicar) {
+  return comTempos_(function () { return profIndicarRecuperacao_(id, emails, indicar); });
+}
+
+function profIndicarRecuperacao_(id, emails, indicar) {
   exigirProfessor_();
   const q = buscarTda_(id);
   if (indicar && !(q.tda.habilidades || []).length) {
@@ -174,6 +184,10 @@ function profTirarRecuperacao(id, emails) {
 
 /** Libera agora, por 1 hora, para os alunos marcados (indica quem ainda não estava indicado). */
 function profLiberarRecuperacao(id, emails) {
+  return comTempos_(function () { return profLiberarRecuperacao_(id, emails); });
+}
+
+function profLiberarRecuperacao_(id, emails) {
   exigirProfessor_();
   const q = buscarTda_(id);
   if (!(q.tda.habilidades || []).length) {
@@ -201,6 +215,10 @@ function profLiberarRecuperacao(id, emails) {
 
 /** Encerra a liberação agora (para os alunos marcados). */
 function profEncerrarRecuperacao(id, emails) {
+  return comTempos_(function () { return profEncerrarRecuperacao_(id, emails); });
+}
+
+function profEncerrarRecuperacao_(id, emails) {
   exigirProfessor_();
   buscarTda_(id);
   const lista = (emails || []).map(function (e) { return String(e).toLowerCase(); });
@@ -687,6 +705,10 @@ function textoTreinosRec_(treinos) {
  * As respostas já dadas continuam valendo; o aluno faz só as que faltaram, quando o professor liberar de novo.
  */
 function profReabrirAvaliacaoRec(id, email) {
+  return comTempos_(function () { return profReabrirAvaliacaoRec_(id, email); });
+}
+
+function profReabrirAvaliacaoRec_(id, email) {
   exigirProfessor_();
   buscarTda_(id);
   email = String(email || '').toLowerCase();

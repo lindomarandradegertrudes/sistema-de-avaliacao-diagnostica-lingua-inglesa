@@ -244,6 +244,10 @@ function alunoResponder(id, marcadas, saidas, automatico) {
 // ============================================================
 
 function profListarQuestionarios() {
+  return comTempos_(function () { return profListarQuestionarios_(); });
+}
+
+function profListarQuestionarios_() {
   exigirProfessor_();
   const respostas = lerRespostas_();
   const aberturas = lerAberturas_();

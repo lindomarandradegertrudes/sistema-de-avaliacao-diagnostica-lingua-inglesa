@@ -33,7 +33,9 @@ function prepararAba_(nome) {
     aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#dbe4ff');
     aba.setFrozenRows(1);
   } else if (!ABAS_CONFERIDAS_[nome]) {
+    const t0 = Date.now();
     const atual = aba.getRange(1, 1, 1, cab.length).getValues()[0];
+    marcarTempo_('conferir cabeçalhos', Date.now() - t0);
     if (cab.some(function (c, i) { return atual[i] !== c; })) {
       aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#dbe4ff');
     }
@@ -126,7 +128,10 @@ function jogadasLeves_(incluirTeste) {
   const aba = garantirAba_('Jogadas');
   const n = aba.getLastRow() - 1;
   if (n < 1) return [];
-  return aba.getRange(2, 1, n, 8).getValues().map(function (v, i) {
+  const t0 = Date.now();
+  const valores = aba.getRange(2, 1, n, 8).getValues();
+  marcarTempo_('ler Jogadas (colunas leves)', Date.now() - t0);
+  return valores.map(function (v, i) {
     return { _linha: i + 2, id: String(v[0]), caso_id: String(v[1]), email: String(v[2]).toLowerCase(), turma: String(v[3]),
       numero: Number(v[4]) || 1, status: String(v[5]), pontos: Number(v[6]) || 0, total: Number(v[7]) || 100 };
   }).filter(function (j) { return j.id && (incluirTeste || j.turma !== TURMA_TESTE); });

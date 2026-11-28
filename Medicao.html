@@ -5,10 +5,11 @@
   var Medicao = (function () {
     var fila = [], pagina = 'aluno', iniciada = false;
     function ligada() { return !!(document.body && document.body.getAttribute('data-medir') === '1'); }
-    function registrar(f, ms, ok, tentativas, erro) {
+    function registrar(f, ms, ok, tentativas, erro, partes) {
       if (!ligada()) return;
       var item = { f: f, ms: Math.round(ms), ok: ok ? 1 : 0, t: tentativas || 0 };
       if (erro) item.e = String(erro).slice(0, 80);
+      if (partes) item.p = partes;
       fila.push(item);
       if (fila.length >= 20) enviar();
     }
@@ -20,7 +21,13 @@
     /* fazer(ctx) devolve a Promise da chamada; ctx.tentativas conta as novas tentativas por fila na trava. */
     function medir(f, fazer) {
       var t0 = performance.now(), ctx = { tentativas: 0 };
-      return fazer(ctx).then(function (r) { registrar(f, performance.now() - t0, true, ctx.tentativas); return r; },
+      return fazer(ctx).then(function (r) {
+        /* Tempos das partes medidas no servidor (comTempos_): vão com a medição e saem da resposta. */
+        var partes = null;
+        if (r && typeof r === 'object' && r._tempos) { partes = r._tempos; delete r._tempos; }
+        registrar(f, performance.now() - t0, true, ctx.tentativas, null, partes);
+        return r;
+      },
         function (e) { registrar(f, performance.now() - t0, false, ctx.tentativas, e && e.semMensagem ? '(sem mensagem: conexão)' : e && e.message); throw e; });
     }
     /* Tempo desde que a página começou a carregar até ficar pronta para usar. */

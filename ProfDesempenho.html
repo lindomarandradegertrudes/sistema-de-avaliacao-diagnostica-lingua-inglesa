@@ -34,7 +34,7 @@
     alunoSalvarRascunhoTda: 'Salvar rascunho da TDA', alunoAnexarRascunhoTda: 'Anexar arquivo na TDA', alunoRecuperacaoProximo: 'Recuperação: próximo treino',
     alunoRecAvaliacao: 'Recuperação: abrir atividades', alunoRecResponder: 'Recuperação: responder', alunoFichaHabilidade: 'Abrir ficha 📖',
     profResumo: 'Painel: turmas', profListarAlunos: 'Painel: alunos', profListarQuestionarios: 'Painel: questionários', profTdaResultados: 'Resultados da TDA',
-    profCorrigirTda: 'Salvar correção da TDA', profApagarCorrecaoTda: 'Apagar correção da TDA',
+    profCorrigirTda: 'Salvar correção da TDA', profEntregaTda: 'Abrir o texto da entrega (correção)', profApagarCorrecaoTda: 'Apagar correção da TDA',
     profIndicarRecuperacao: 'Recuperação: indicar', profTirarRecuperacao: 'Recuperação: tirar indicação', profLiberarRecuperacao: 'Recuperação: liberar', profEncerrarRecuperacao: 'Recuperação: encerrar',
     profReabrirAvaliacaoRec: 'Recuperação: reabrir atividades', profPedidoCorrecaoIa: 'Correção com IA: copiar lote', profImportarCorrecaoIa: 'Correção com IA: importar',
     profPlanilhaDiarias: 'Entregas diárias: planilha por turma', profDesempenho: 'Abrir a aba ⚡ Desempenho', profApagarDesempenho: 'Apagar medições', profResultados: 'Resultados do questionário', profRelatorioGeral: 'Relatórios', profListarCiclos: 'Jogos: ciclos',
@@ -64,8 +64,12 @@
           <td>${esc(NOMES_ACAO[l.f] || l.f)}</td><td>${l.n}</td>
           <td style="${cor(l.mediana)}">${seg(l.mediana)}</td><td style="${cor(l.p90)}">${seg(l.p90)}</td><td style="${cor(l.max)}">${seg(l.max)}</td>
           <td>${l.erros ? `<strong style="color:#c92a2a">${l.erros}</strong>` : '0'}</td><td>${l.filas || 0}</td></tr>
-          ${(l.motivos || []).length ? `<tr><td colspan="7" class="suave" style="padding-top:0;border-top:0">⚠️ Motivo dos erros: ${l.motivos.map(esc).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>`).join('') +
-      '<p class="suave pequeno">Verde: até 2 s · Laranja: 2 a 5 s · Vermelho: 5 s ou mais. "Fila" = vezes em que a ação esperou a trava do servidor e tentou de novo.</p>';
+          ${(l.motivos || []).length ? `<tr><td colspan="7" class="suave" style="padding-top:0;border-top:0">⚠️ Motivo dos erros: ${l.motivos.map(esc).join(' · ')}</td></tr>` : ''}
+          ${(l.partes || []).length ? `<tr><td colspan="7" class="pequeno" style="padding-top:0;border-top:0">🔎 Por dentro (típico, em ${l.comPartes} vez(es)): ${l.partes.map((pt) =>
+            `${esc(pt.nome)} <strong style="${pt.nome === 'total no servidor' ? '' : cor(pt.mediana)}">${seg(pt.mediana)}</strong>${pt.vezes > 1 ? ' (' + pt.vezes + '×)' : ''}`).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>`).join('') +
+      '<p class="suave pequeno">Verde: até 2 s · Laranja: 2 a 5 s · Vermelho: 5 s ou mais. "Fila" = vezes em que a ação esperou a trava do servidor e tentou de novo.<br>' +
+      '🔎 <strong>Por dentro</strong>: onde o servidor gastou o tempo. "ler X" = ler a aba X da planilha; "cache X" = pegar a cópia guardada; "total no servidor" = tudo o que o servidor fez. ' +
+      'A diferença entre o tempo da ação e o total no servidor é a rede + o Google acordar o app.</p>';
   }
 
   async function carregarDesempenho() {

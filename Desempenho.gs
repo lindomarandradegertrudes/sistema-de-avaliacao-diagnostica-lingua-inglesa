@@ -26,6 +26,16 @@ function registrarDesempenho(pagina, lote) {
     if (!/^[\w]{1,40}$/.test(f) || !(ms >= 0 && ms <= 600000)) return null;
     const item = { f: f, ms: ms, ok: x.ok ? 1 : 0, t: Math.min(Math.max(Math.round(Number(x.t) || 0), 0), 5) };
     if (!x.ok && x.e) item.e = String(x.e).slice(0, 80);
+    // Partes medidas no servidor: { "ler Respostas": [ms, vezes] }.
+    if (x.p && typeof x.p === 'object') {
+      const p = {};
+      Object.keys(x.p).slice(0, 30).forEach(function (k) {
+        const v = x.p[k];
+        const ms2 = Math.round(Number(v && v[0])), n2 = Math.round(Number(v && v[1]));
+        if (String(k).length <= 50 && ms2 >= 0 && ms2 <= 600000 && n2 >= 0 && n2 <= 1000) p[String(k)] = [ms2, n2];
+      });
+      if (Object.keys(p).length) item.p = p;
+    }
     return item;
   }).filter(Boolean);
   if (!itens.length) return true;
@@ -55,8 +65,16 @@ function profDesempenho(dias) {
     pacotes++;
     itens.forEach(function (x) {
       const k = String(l.pagina) + '|' + x.f;
-      const g = grupos[k] = grupos[k] || { pagina: String(l.pagina), f: x.f, tempos: [], erros: 0, filas: 0, motivos: {} };
+      const g = grupos[k] = grupos[k] || { pagina: String(l.pagina), f: x.f, tempos: [], erros: 0, filas: 0, motivos: {}, partes: {}, comPartes: 0 };
       g.tempos.push(Number(x.ms) || 0);
+      if (x.p) {
+        g.comPartes++;
+        Object.keys(x.p).forEach(function (nome) {
+          const pt = g.partes[nome] = g.partes[nome] || { ms: [], vezes: [] };
+          pt.ms.push(Number(x.p[nome][0]) || 0);
+          pt.vezes.push(Number(x.p[nome][1]) || 0);
+        });
+      }
       if (!x.ok) { g.erros++; const m = x.e || '(sem motivo registrado)'; g.motivos[m] = (g.motivos[m] || 0) + 1; }
       if (x.t) g.filas++;
     });
@@ -67,7 +85,14 @@ function profDesempenho(dias) {
     const t = g.tempos.sort(function (a, b) { return a - b; });
     const motivos = Object.keys(g.motivos).sort(function (a, b) { return g.motivos[b] - g.motivos[a]; }).slice(0, 3)
       .map(function (m) { return g.motivos[m] + '× ' + m; });
-    return { pagina: g.pagina, f: g.f, n: t.length, mediana: pct(t, 0.5), p90: pct(t, 0.9), max: t[t.length - 1], erros: g.erros, filas: g.filas, motivos: motivos };
+    // Por dentro: tempo típico de cada parte no servidor (só das vezes em que a parte aconteceu).
+    const ordenar = function (a) { return a.slice().sort(function (x, y) { return x - y; }); };
+    const partes = Object.keys(g.partes).map(function (nome) {
+      const pt = g.partes[nome];
+      return { nome: nome, mediana: pct(ordenar(pt.ms), 0.5), vezes: pct(ordenar(pt.vezes), 0.5), de: pt.ms.length };
+    }).sort(function (a, b) { return (a.nome === 'total no servidor' ? -1 : 0) - (b.nome === 'total no servidor' ? -1 : 0) || b.mediana - a.mediana; });
+    return { pagina: g.pagina, f: g.f, n: t.length, mediana: pct(t, 0.5), p90: pct(t, 0.9), max: t[t.length - 1], erros: g.erros, filas: g.filas, motivos: motivos,
+      partes: partes, comPartes: g.comPartes };
   }).sort(function (a, b) { return a.pagina.localeCompare(b.pagina) || b.p90 - a.p90; });
   return { ligada: medicaoLigada_(), dias: dias, pacotes: pacotes, linhas: linhas };
 }

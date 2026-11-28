@@ -454,7 +454,7 @@ function alunoRemoverAnexoRascunhoTda(id, anexoId) {
 // ============================================================
 
 function profTdaResultados(id) {
-  return comLeituraUnica_(function () { return profTdaResultados_(id); });
+  return comTempos_(function () { return comLeituraUnica_(function () { return profTdaResultados_(id); }); });
 }
 
 function profTdaResultados_(id) {
@@ -477,7 +477,7 @@ function profTdaResultados_(id) {
   return {
     questionario: q, turmas: turmas, alunos: alunos, grupos: gruposSerie,
     entregas: lerEntregas_().filter(function (e) { return e.questionario_id === id; })
-      .map(function (e) { return entregaPublica_(e, nomes, true); }),
+      .map(function (e) { return entregaResumoProf_(e, nomes); }),
     recuperacoes: recuperacoesDaTda_(id),
     correcaoIa: situacaoCorrecaoIa_(q),
     pacoteRec: (function (p) { return p ? { questoes: p.itens.length, criado_em: p.criado_em } : null; })(lerPacoteRec_(id)),
@@ -501,7 +501,7 @@ function resultadosParciaisTda_(id, emails, semRascunhoIa) {
     });
     const recs = recuperacoesAtualizadas_(id, null).filter(function (r) { return alvos.indexOf(r.email) !== -1; });
     // Os treinos (aba Jogadas, a mais pesada) só importam para quem já começou a recuperação.
-    const jogadas = recs.some(function (r) { return r.dados && (r.dados.iniciada_em || Object.keys(r.dados.treinos || {}).length); }) ? jogadasRec_(null) : {};
+    const jogadas = recs.some(comecouRecuperacao_) ? jogadasRec_(null) : {};
     const agora = Date.now();
     const habs = q.tda.habilidades || [];
     recs.forEach(function (r) { recuperacoes[r.email] = situacaoRecuperacao_(r, agora, habs, jogadas); });
@@ -509,9 +509,43 @@ function resultadosParciaisTda_(id, emails, semRascunhoIa) {
   });
 }
 
+/**
+ * Entrega para a lista de Resultados, sem o texto inteiro (ele vem só ao abrir a correção, em profEntregaTda):
+ * um trecho do começo, para reconhecer o trabalho, e a chave (quem enviou) para buscar o resto.
+ */
+function entregaResumoProf_(e, nomes) {
+  const puro = e.formato === 'html' ? textoPuroTda_(e.texto) : String(e.texto || '').trim();
+  const pub = entregaPublica_(Object.assign({}, e, { texto: '' }), nomes, true);
+  delete pub.texto;
+  pub.temTexto = !!puro;
+  pub.trecho = puro.slice(0, 300);
+  pub.chave = e.email;
+  return pub;
+}
+
+/** Texto completo de uma entrega (ao abrir a correção). chave = e-mail de quem enviou. */
+function profEntregaTda(id, turma, chave) {
+  return comTempos_(function () { return profEntregaTda_(id, turma, chave); });
+}
+
+function profEntregaTda_(id, turma, chave) {
+  exigirProfessor_();
+  return comLeituraUnica_(function () {
+    const e = lerEntregas_().filter(function (x) {
+      return x.questionario_id === id && x.turma === String(turma) && x.email === String(chave).toLowerCase();
+    })[0];
+    if (!e) throw new Error('Entrega não encontrada. Clique em ↻ para atualizar os resultados.');
+    return { formato: e.formato, texto: e.formato === 'html' ? limparHtmlTda_(e.texto) : e.texto };
+  });
+}
+
 /** Grava a correção (níveis 1–4 por critério + comentário) para um ou mais alunos. */
 /** feedback (opcional): o feedback detalhado revisado (correção com IA ou escrito pelo professor). */
 function profCorrigirTda(id, emails, niveis, comentario, feedback) {
+  return comTempos_(function () { return profCorrigirTda_(id, emails, niveis, comentario, feedback); });
+}
+
+function profCorrigirTda_(id, emails, niveis, comentario, feedback) {
   exigirProfessor_();
   const q = buscarTda_(id);
   const n = q.tda.rubrica.length;
@@ -535,7 +569,10 @@ function profCorrigirTda(id, emails, niveis, comentario, feedback) {
   const fb = q.tda.modo === 'grupo' ? null : validarFeedbackIa_(feedback, q);
   if (fb) resultado.detalhe.feedback = fb;
   comTrava_(function () {
-    alvos.forEach(function (e) { gravarResposta_(q, e, turmaDe[e], resultado, 'tda'); });
+    // Uma leitura da aba Respostas para todos (antes era uma por aluno).
+    const existentes = {};
+    lerRespostas_().forEach(function (r) { if (r.questionario_id === id) existentes[r.email] = r; });
+    alvos.forEach(function (e) { gravarResposta_(q, e, turmaDe[e], resultado, 'tda', existentes[e] || null); });
     // Publicado: o rascunho da IA (se havia) sai da fila.
     apagarRascunhosIa_(id, alvos);
   });
@@ -543,6 +580,10 @@ function profCorrigirTda(id, emails, niveis, comentario, feedback) {
 }
 
 function profApagarCorrecaoTda(id, emails) {
+  return comTempos_(function () { return profApagarCorrecaoTda_(id, emails); });
+}
+
+function profApagarCorrecaoTda_(id, emails) {
   exigirProfessor_();
   const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); });
   comTrava_(function () {
