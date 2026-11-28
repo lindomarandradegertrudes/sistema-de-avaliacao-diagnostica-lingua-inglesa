@@ -483,7 +483,7 @@ function profImportarPacoteRec(id, texto) {
 
 /** As questões do pacote com as respostas (só para o professor conferir). */
 function profVerPacoteRec(id) {
-  exigirProfessor_();
+  exigirLeitura_();
   const p = lerPacoteRec_(id);
   if (!p) throw new Error('Esta TDA ainda não tem pacote de recuperação.');
   return p.itens.map(function (x) { return Object.assign({}, x, { nome: nomeHabilidade_(x.hab) }); });
@@ -582,7 +582,7 @@ function respostasAvaliacaoRec_(r) {
 
 /** Para o professor: as respostas de um aluno na recuperação (também as parciais). */
 function profRespostasRecuperacao(id, email) {
-  exigirProfessor_();
+  exigirLeitura_();
   buscarTda_(id);
   email = String(email || '').toLowerCase();
   const r = recuperacoesAtualizadas_(id, email)[0];
@@ -691,7 +691,7 @@ function linhasRecuperacao_() {
 }
 
 function profRelatorioRecuperacoes() {
-  exigirProfessor_();
+  exigirLeitura_();
   return { linhas: linhasRecuperacao_() };
 }
 

@@ -151,7 +151,7 @@ function profSalvarTrimestres(lista) {
 // ============================================================
 
 function profRelJogosOpcoes() {
-  exigirProfessor_();
+  exigirLeitura_();
   return {
     turmas: turmasReais_(),
     alunos: lerTabela_('Alunos').filter(function (a) { return !ehTurmaTeste_(a.turma); }).map(function (a) { return { email: String(a.email).toLowerCase(), nome: String(a.nome), turma: String(a.turma) }; })
@@ -162,7 +162,7 @@ function profRelJogosOpcoes() {
 
 /** Casos que a turma jogou ou que estão num ciclo dela (os dos ciclos primeiro, do mais recente). */
 function profRelJogosMissoes(turma) {
-  exigirProfessor_();
+  exigirLeitura_();
   const ctx = contextoRelJogos_();
   const grupos = agruparMissoes_(ctx.casos);
   const missaoDoCaso = {};
@@ -200,7 +200,7 @@ function profRelJogosMissoes(turma) {
 // ============================================================
 
 function profRelTurmaCaso(turma, missao) {
-  exigirProfessor_();
+  exigirLeitura_();
   const ctx = contextoRelJogos_();
   const grupos = agruparMissoes_(ctx.casos);
   const g = grupos[missao];
@@ -297,7 +297,7 @@ function tendenciasHabilidades_(email, serie) {
 }
 
 function profRelEvolucaoJogos(email) {
-  exigirProfessor_();
+  exigirLeitura_();
   email = String(email || '').toLowerCase();
   const ctx = contextoRelJogos_();
   const a = ctx.alunoDe[email];
@@ -337,7 +337,7 @@ function profRelEvolucaoJogos(email) {
 // ============================================================
 
 function profRelCoordenacao(indice) {
-  exigirProfessor_();
+  exigirLeitura_();
   const tri = lerTrimestres_()[Number(indice) || 0];
   if (!tri) throw new Error('Trimestre inválido.');
   const de = chaveDia_(tri.inicio), ate = chaveDia_(tri.fim);

@@ -44,13 +44,33 @@
       #impressao table { border-collapse: collapse; }
       #impressao td, #impressao th { border: 1px solid #000; padding: 3px 8px; text-align: center; }
     }
+    /* Equipe diretiva: só ver. Sem as abas de trabalho do professor e sem os botões que alteram dados
+       (o servidor também recusa qualquer alteração vinda da equipe). */
+    body[data-equipe="1"] .abas button[data-aba="grupos"], body[data-equipe="1"] .abas button[data-aba="jogos"],
+    body[data-equipe="1"] .abas button[data-aba="habilidades"], body[data-equipe="1"] .abas button[data-aba="alunoteste"],
+    body[data-equipe="1"] .abas button[data-aba="desempenho"], body[data-equipe="1"] .abas button[data-aba="config"],
+    body[data-equipe="1"] #novo-aluno, body[data-equipe="1"] [data-editar], body[data-equipe="1"] [data-excluir],
+    body[data-equipe="1"] #q-importar, body[data-equipe="1"] #q-novo, body[data-equipe="1"] [data-acao="abrir-turmas"],
+    body[data-equipe="1"] [data-acao="status"], body[data-equipe="1"] [data-acao="editar"], body[data-equipe="1"] [data-acao="excluir"],
+    body[data-equipe="1"] #res-salvar, body[data-equipe="1"] [data-apagar],
+    body[data-equipe="1"] #tda-reescrita, body[data-equipe="1"] #tda-ia, body[data-equipe="1"] #mt-salvar, body[data-equipe="1"] #mt-apagar,
+    body[data-equipe="1"] #mt-descartar, body[data-equipe="1"] #mt-papel,
+    body[data-equipe="1"] #tda-rec [data-rec-acao]:not([data-rec-acao="atualizar"]):not([data-rec-acao="ver"]),
+    body[data-equipe="1"] #tda-rec input[type="checkbox"], body[data-equipe="1"] #rec-resposta, body[data-equipe="1"] #rec-pedido,
+    body[data-equipe="1"] [data-rec-zerar], body[data-equipe="1"] [data-rec-reabrir],
+    body[data-equipe="1"] #dia-nova-aula, body[data-equipe="1"] #dia-periodos, body[data-equipe="1"] #dia-fechar,
+    body[data-equipe="1"] #dia-reabrir, body[data-equipe="1"] #dia-planilha, body[data-equipe="1"] .acoes-aula,
+    body[data-equipe="1"] #rel-exportar, body[data-equipe="1"] #rj-exportar, body[data-equipe="1"] #rj-datas { display: none !important; }
+    body[data-equipe="1"] .celula { pointer-events: none; }
+    .faixa-equipe { background: #e7f5ff; color: #1864ab; text-align: center; padding: 6px 12px; font-size: .9rem; }
   </style>
 </head>
-<body data-medir="<?= medir ?>">
+<body data-medir="<?= medir ?>" data-equipe="<?= equipe ?>">
   <header class="topo">
-    <div class="marca">English Learning App <span>Painel do professor</span></div>
+    <div class="marca">English Learning App <span><?= equipe ? 'Equipe diretiva' : 'Painel do professor' ?></span></div>
     <div class="suave pequeno"><?= email ?></div>
   </header>
+  <? if (equipe) { ?><div class="faixa-equipe">👀 Acesso da equipe diretiva: somente leitura (turmas, alunos, questionários, TDAs, entregas diárias e relatórios).</div><? } ?>
 
   <nav class="abas">
     <button data-aba="turmas" class="ativa">Turmas</button>
@@ -253,6 +273,13 @@
           <textarea id="cfg-professores" rows="2" placeholder="email1@escola, email2@escola"></textarea>
         </div>
         <div class="campo">
+          <label for="cfg-equipe">Equipe diretiva (só ver)</label>
+          <textarea id="cfg-equipe" rows="2" placeholder="direcao@escola, coordenacao@escola"></textarea>
+          <p class="suave pequeno" style="margin:4px 0">Esses e-mails veem turmas, alunos, questionários, TDAs, entregas diárias e relatórios, sem poder alterar nada.
+            Envie a eles este link (quem não estiver na lista vê "acesso não autorizado", nunca o cadastro de aluno):</p>
+          <div class="link-box"><code id="link-equipe"></code><button class="btn mini" type="button" id="copiar-link-equipe">Copiar</button></div>
+        </div>
+        <div class="campo">
           <label for="cfg-cadastro">Cadastro de novos alunos</label>
           <select id="cfg-cadastro"><option value="SIM">Aberto</option><option value="NÃO">Fechado</option></select>
         </div>
@@ -417,6 +444,9 @@
       }));
     }
 
+    $('copiar-link-equipe').addEventListener('click', () => {
+      navigator.clipboard.writeText($('link-equipe').textContent).then(() => avisar('Link da equipe diretiva copiado.'));
+    });
     $('copiar-link').addEventListener('click', () => {
       navigator.clipboard.writeText($('link').textContent).then(() => avisar('Link copiado.'));
     });
@@ -965,6 +995,8 @@
       const c = estado.resumo.config;
       $('cfg-dominio').value = c.dominio;
       $('cfg-professores').value = c.professores;
+      $('cfg-equipe').value = c.equipe || '';
+      $('link-equipe').textContent = estado.resumo.link ? estado.resumo.link + '?equipe' : 'Publique o sistema para gerar o link.';
       $('cfg-cadastro').value = c.cadastro_aberto === 'NÃO' ? 'NÃO' : 'SIM';
       $('cfg-canva').value = c.canva_tda === 'NÃO' ? 'NÃO' : 'SIM';
       $('cfg-b').value = c.faixa_basico;
@@ -982,6 +1014,7 @@
         estado.resumo = await chamar('profSalvarConfig', {
           dominio: $('cfg-dominio').value,
           professores: $('cfg-professores').value,
+          equipe: $('cfg-equipe').value,
           cadastro_aberto: $('cfg-cadastro').value,
           canva_tda: $('cfg-canva').value,
           faixa_basico: $('cfg-b').value,

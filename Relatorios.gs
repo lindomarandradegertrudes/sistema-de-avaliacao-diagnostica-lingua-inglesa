@@ -53,7 +53,7 @@ function acertosPorTopico_(questionarios, respostas) {
 
 /** Dados do painel de relatórios. */
 function profRelatorioGeral() {
-  exigirProfessor_();
+  exigirLeitura_();
   const cfg = lerConfig_();
   const niveis = calcularNiveis_(cfg);
   // Relatórios só com turmas reais: o Aluno Teste (turmas TESTE) fica de fora.
@@ -100,7 +100,7 @@ function profRelatorioGeral() {
 
 /** Histórico de um aluno: cada avaliação, média acumulada e desempenho por tópico. */
 function profEvolucaoAluno(email) {
-  exigirProfessor_();
+  exigirLeitura_();
   email = String(email || '').toLowerCase();
   const cfg = lerConfig_();
   const aluno = lerTabela_('Alunos').filter(function (a) { return String(a.email).toLowerCase() === email; })[0];

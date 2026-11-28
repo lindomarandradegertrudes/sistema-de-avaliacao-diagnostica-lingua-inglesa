@@ -36,6 +36,7 @@ const CABECALHOS = {
 const CONFIG_PADRAO = [
   ['dominio', 'edu.joinville.sc.gov.br', 'Domínio dos e-mails da escola, sem @. Vazio = aceita qualquer conta.'],
   ['professores', '', 'E-mails com acesso ao painel do professor, separados por vírgula.'],
+  ['equipe', '', 'E-mails da equipe diretiva (só veem: turmas, alunos, questionários, TDAs, entregas diárias e relatórios), separados por vírgula.'],
   ['cadastro_aberto', 'SIM', 'SIM = alunos podem se cadastrar; NÃO = novos cadastros bloqueados.'],
   ['tamanho_max_grupo', 5, 'Máximo de alunos por grupo.'],
   ['faixa_basico', 40, 'Média mínima (%) para o nível Básico. Abaixo disso: Iniciante.'],
@@ -334,6 +335,21 @@ function ehProfessor_(email, cfg) {
   return email === Session.getEffectiveUser().getEmail().toLowerCase() || lista.indexOf(email) !== -1;
 }
 
+/** Equipe diretiva: só vê o painel (turmas, alunos, questionários, TDAs, entregas diárias e relatórios). */
+function ehEquipe_(email, cfg) {
+  if (!email) return false;
+  const lista = String((cfg || lerConfig_()).equipe || '').toLowerCase().split(/[\s,;]+/).filter(String);
+  return lista.indexOf(email) !== -1;
+}
+
+/** Ações só de leitura do painel: professor ou equipe diretiva. Toda ação que altera algo continua em exigirProfessor_. */
+function exigirLeitura_() {
+  const email = usuarioAtual_();
+  const cfg = lerConfig_();
+  if (!ehProfessor_(email, cfg) && !ehEquipe_(email, cfg)) throw new Error('Acesso restrito ao professor.');
+  return email;
+}
+
 function exigirProfessor_() {
   const email = usuarioAtual_();
   if (!ehProfessor_(email)) throw new Error('Acesso restrito ao professor.');
@@ -370,10 +386,21 @@ function doGet(e) {
       return tc.evaluate().setTitle('English Learning App – Missions')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
+    // Equipe diretiva: painel do professor em modo "só ver". O link ?equipe nunca leva ao cadastro de aluno.
+    const cfg = lerConfig_();
+    const professor = ehProfessor_(email, cfg);
+    const equipe = !professor && ehEquipe_(email, cfg);
+    if (e && e.parameter && 'equipe' in e.parameter && !professor && !equipe) {
+      return HtmlService.createHtmlOutput('<div style="font-family:sans-serif;max-width:520px;margin:40px auto;padding:24px;border:1px solid #ddd;border-radius:12px">' +
+        '<h2 style="margin-top:0">Acesso não autorizado</h2><p>Este link é da equipe diretiva. A conta <strong>' + String(email || '(não identificada)').replace(/[<>&"]/g, '') +
+        '</strong> não está na lista da equipe.</p><p style="color:#666">Peça ao professor para incluir o seu e-mail em Configurações › Equipe diretiva, ou entre com a conta da escola.</p></div>')
+        .setTitle('English Learning App – Equipe diretiva').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    }
     // ?modo=teste abre a tela do aluno em modo de demonstração (qualquer conta da escola, inclusive professores).
-    const pagina = !modoTeste && !como && ehProfessor_(email) ? 'Professor' : 'Aluno';
+    const pagina = !modoTeste && !como && (professor || equipe) ? 'Professor' : 'Aluno';
     const t = HtmlService.createTemplateFromFile(pagina);
     t.email = email;
+    t.equipe = pagina === 'Professor' && equipe ? '1' : '';
     t.modoTeste = modoTeste ? '1' : '';
     t.como = como;
     // Medição de desempenho (aba ⚡ Desempenho): o navegador só envia se estiver ligada.
@@ -381,7 +408,7 @@ function doGet(e) {
     // ?rec=<id da TDA>: vindo do fim dos treinos da recuperação, abre direto as 10 atividades.
     t.rec = e && e.parameter ? String(e.parameter.rec || '').replace(/[^\w-]/g, '') : '';
     return t.evaluate()
-      .setTitle(pagina === 'Professor' ? 'English Learning App – Professor' : 'English Learning App')
+      .setTitle(pagina === 'Professor' ? (t.equipe ? 'English Learning App – Equipe diretiva' : 'English Learning App – Professor') : 'English Learning App')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (e) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">' + e.message + '</p>');
@@ -503,8 +530,9 @@ function profResumo() {
 }
 
 function profResumo_() {
-  exigirProfessor_();
+  const email = exigirLeitura_();
   const cfg = lerConfig_();
+  const soVer = !ehProfessor_(email, cfg);
   const alunos = lerTabela_('Alunos');
   const turmas = listarTurmas_().map(function (t) {
     t.total = alunos.filter(function (a) { return String(a.turma) === t.turma; }).length;
@@ -519,7 +547,8 @@ function profResumo_() {
     temChaveApi: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'),
     config: {
       dominio: String(cfg.dominio || ''),
-      professores: String(cfg.professores || ''),
+      professores: soVer ? '' : String(cfg.professores || ''),
+      equipe: soVer ? '' : String(cfg.equipe || ''),
       cadastro_aberto: String(cfg.cadastro_aberto || 'SIM'),
       canva_tda: String(cfg.canva_tda || 'SIM'),
       faixa_basico: Number(cfg.faixa_basico),
@@ -533,7 +562,7 @@ function profResumo_() {
 }
 
 function profListarAlunos() {
-  exigirProfessor_();
+  exigirLeitura_();
   const niveis = calcularNiveis_(lerConfig_());
   return lerTabela_('Alunos').map(function (a) {
     const email = String(a.email).toLowerCase();
@@ -618,6 +647,7 @@ function profSalvarConfig(novos) {
     diaria_laranja: dl,
     dominio: String(novos.dominio || '').replace(/^@/, '').toLowerCase().trim(),
     professores: professores,
+    equipe: String(novos.equipe || '').toLowerCase().split(/[\s,;]+/).filter(String).join(', '),
     cadastro_aberto: novos.cadastro_aberto === 'NÃO' ? 'NÃO' : 'SIM',
     canva_tda: novos.canva_tda === 'NÃO' ? 'NÃO' : 'SIM',
     faixa_basico: b,

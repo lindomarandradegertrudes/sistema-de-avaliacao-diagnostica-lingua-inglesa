@@ -345,7 +345,7 @@
           ${textoSaidas(e && e.saidas && e.saidas[m.email], false)}
           ${m.correcao ? `<strong>${m.correcao.percentual}%</strong>${m.correcao.reescrita != null ? ` <span class="pequeno">→ ✍️ <strong>${m.correcao.reescrita}%</strong></span>` : ''}` : '<span class="suave pequeno">—</span>'}
           ${u.membros.length > 1 ? `<button class="btn mini" data-ajustar="${i}" data-email="${esc(m.email)}">Ajustar</button>` : ''}</div>`).join('')}
-        <div class="rodape-modal" style="margin-top:10px"><button class="btn primario mini" data-corrigir="${i}">${rw && !rw.corrigido_em ? '✍️ Corrigir a reescrita' : corrigidos ? 'Rever correção' : 'Corrigir'}</button></div>
+        <div class="rodape-modal" style="margin-top:10px"><button class="btn primario mini" data-corrigir="${i}">${document.body.dataset.equipe === '1' ? '👁 Ver correção' : rw && !rw.corrigido_em ? '✍️ Corrigir a reescrita' : corrigidos ? 'Rever correção' : 'Corrigir'}</button></div>
       </div>`;
     }).join('') : '<div class="cartao vazio">Nenhum aluno cadastrado nesta turma.</div>';
     tdaEstado.unidades = unidades;
@@ -759,6 +759,8 @@
     $('mt-previa-caixa').innerHTML = '';
     renderFeedbackCorrecao();
     renderRubricaCorrecao();
+    // Equipe diretiva: a mesma tela, só para ver (os botões de salvar ficam escondidos).
+    if (document.body.dataset.equipe === '1') $('mt-titulo').textContent = $('mt-titulo').textContent.replace(/^(Corrigir a reescrita|Ajustar nota da reescrita)/, 'Ver correção da reescrita').replace(/^(Corrigir|Ajustar nota)/, 'Ver correção');
     if (!$('modal-tda').open) $('modal-tda').showModal();
   }
 

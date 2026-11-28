@@ -251,7 +251,7 @@ function profListarQuestionarios() {
 }
 
 function profListarQuestionarios_() {
-  exigirProfessor_();
+  exigirLeitura_();
   const respostas = lerRespostas_();
   const aberturas = lerAberturas_();
   const turmas = listarTurmas_();
@@ -438,7 +438,7 @@ function profExcluirQuestionario(id) {
 
 /** Alunos das turmas da série, com a resposta de cada um, e taxa de acerto por questão. */
 function profResultados(id) {
-  exigirProfessor_();
+  exigirLeitura_();
   const q = buscarQuestionario_(id);
   delete q._linha;
   const turmas = listarTurmas_().filter(function (t) { return t.serie === q.serie; }).map(function (t) { return t.turma; });

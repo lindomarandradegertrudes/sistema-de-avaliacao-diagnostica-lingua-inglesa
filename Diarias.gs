@@ -133,7 +133,7 @@ function alunoDiarias_(email, turma, cfg) {
 // ============================================================
 
 function profDiariasDados(turma, periodoId) {
-  exigirProfessor_();
+  exigirLeitura_();
   validarTurma_(turma);
   const cfg = lerConfig_();
   const periodos = lerPeriodos_();

@@ -474,7 +474,7 @@ function profTdaResultados(id) {
 }
 
 function profTdaResultados_(id) {
-  exigirProfessor_();
+  exigirLeitura_();
   const q = buscarTda_(id);
   delete q._linha;
   const nomes = nomesPorEmail_();
@@ -558,7 +558,7 @@ function profEntregaTda(id, turma, chave, qual) {
 
 /** qual: 'reescrita' busca na aba Reescritas; senão, a entrega. */
 function profEntregaTda_(id, turma, chave, qual) {
-  exigirProfessor_();
+  exigirLeitura_();
   return comLeituraUnica_(function () {
     const e = (qual === 'reescrita' ? lerReescritas_() : lerEntregas_()).filter(function (x) {
       return x.questionario_id === id && x.turma === String(turma) && x.email === String(chave).toLowerCase();
