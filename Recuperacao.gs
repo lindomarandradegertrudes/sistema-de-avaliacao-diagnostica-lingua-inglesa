@@ -42,14 +42,38 @@ function lerRecuperacoes_() {
   });
 }
 
-function gravarRecuperacao_(r) {
-  const linha = linhaDe_('Recuperacoes', {
+function linhaRecuperacao_(r) {
+  return linhaDe_('Recuperacoes', {
     questionario_id: r.questionario_id, email: r.email, turma: r.turma, indicado_em: r.indicado_em,
     liberado_ate: r.liberado_ate || '', dados_json: JSON.stringify(r.dados || {}), atualizado_em: new Date(),
   });
+}
+
+function gravarRecuperacao_(r) {
+  const linha = linhaRecuperacao_(r);
   const aba = garantirAba_('Recuperacoes');
   if (r._linha) aba.getRange(r._linha, 1, 1, linha.length).setValues([linha]);
   else aba.appendRow(linha);
+}
+
+/**
+ * Grava várias recuperações de uma vez (dentro da trava): as novas vão juntas no fim da aba e as que já existem
+ * são escritas em blocos de linhas seguidas. Antes era uma gravação por aluno (quase 1 s cada uma).
+ */
+function gravarRecuperacoesEmLote_(lista) {
+  if (!lista.length) return;
+  const aba = garantirAba_('Recuperacoes');
+  const existentes = lista.filter(function (r) { return r._linha; }).sort(function (a, b) { return a._linha - b._linha; });
+  let i = 0;
+  while (i < existentes.length) {
+    let j = i;
+    while (j + 1 < existentes.length && existentes[j + 1]._linha === existentes[j]._linha + 1) j++;
+    const bloco = existentes.slice(i, j + 1).map(linhaRecuperacao_);
+    aba.getRange(existentes[i]._linha, 1, bloco.length, bloco[0].length).setValues(bloco);
+    i = j + 1;
+  }
+  const novas = lista.filter(function (r) { return !r._linha; }).map(linhaRecuperacao_);
+  if (novas.length) aba.getRange(aba.getLastRow() + 1, 1, novas.length, novas[0].length).setValues(novas);
 }
 
 /** Visão pública: indicado, liberado agora (e até que horas), se já começou e como estão os treinos. */
@@ -128,19 +152,24 @@ function profIndicarRecuperacao(id, emails, indicar) {
     const lista = (emails || []).map(function (e) { return String(e).toLowerCase(); });
     const atuais = lerRecuperacoes_().filter(function (r) { return r.questionario_id === id; });
     if (indicar) {
-      Object.keys(alvos).forEach(function (e) {
-        if (atuais.some(function (r) { return r.email === e; })) return;
-        gravarRecuperacao_({ questionario_id: id, email: e, turma: alvos[e], indicado_em: Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm'), liberado_ate: 0, dados: {} });
-      });
+      const agoraTxt = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm');
+      gravarRecuperacoesEmLote_(Object.keys(alvos).filter(function (e) {
+        return !atuais.some(function (r) { return r.email === e; });
+      }).map(function (e) {
+        return { questionario_id: id, email: e, turma: alvos[e], indicado_em: agoraTxt, liberado_ate: 0, dados: {} };
+      }));
     } else {
       const remover = atuais.filter(function (r) { return lista.indexOf(r.email) !== -1; });
       if (remover.some(function (r) { return r.dados.iniciada_em; })) throw new Error('Há aluno que já começou a recuperação: a indicação não pode mais ser retirada.');
-      const aba = aba_('Recuperacoes');
-      remover.map(function (r) { return r._linha; }).sort(function (a, b) { return b - a; })
-        .forEach(function (l) { aba.deleteRow(l); });
+      excluirLinhas_(aba_('Recuperacoes'), remover.map(function (r) { return r._linha; }));
     }
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, emails);
+}
+
+/** Tirar a indicação (nome próprio só para aparecer separado na aba ⚡ Desempenho). */
+function profTirarRecuperacao(id, emails) {
+  return profIndicarRecuperacao(id, emails, false);
 }
 
 /** Libera agora, por 1 hora, para os alunos marcados (indica quem ainda não estava indicado). */
@@ -154,18 +183,20 @@ function profLiberarRecuperacao(id, emails) {
     const alvos = alvosRecuperacao_(q, emails);
     const ate = Date.now() + DURACAO_LIBERACAO_REC_MS;
     const atuais = lerRecuperacoes_().filter(function (r) { return r.questionario_id === id; });
+    const gravar = [];
     Object.keys(alvos).forEach(function (e) {
       const r = atuais.filter(function (x) { return x.email === e; })[0]
         || { questionario_id: id, email: e, turma: alvos[e], indicado_em: Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm'), dados: {} };
       // Atividades interrompidas numa liberação anterior ficam fechadas (o que faltou vale zero).
-      if (fecharAvaliacaoVencida_(r, Date.now())) { gravarRecuperacao_(r); return; }
+      if (fecharAvaliacaoVencida_(r, Date.now())) { gravar.push(r); return; }
       if (r.dados.concluida_em) return;
       if (r.dados.avaliacao && r.dados.avaliacao.reaberta) delete r.dados.avaliacao.reaberta; // reaberta: agora volta a valer o tempo
       r.liberado_ate = ate;
-      gravarRecuperacao_(r);
+      gravar.push(r);
     });
+    gravarRecuperacoesEmLote_(gravar);
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, emails);
 }
 
 /** Encerra a liberação agora (para os alunos marcados). */
@@ -175,18 +206,18 @@ function profEncerrarRecuperacao(id, emails) {
   const lista = (emails || []).map(function (e) { return String(e).toLowerCase(); });
   if (!lista.length) throw new Error('Marque pelo menos um aluno.');
   comTrava_(function () {
-    lerRecuperacoes_().filter(function (r) { return r.questionario_id === id && lista.indexOf(r.email) !== -1 && r.liberado_ate > Date.now(); })
-      .forEach(function (r) { r.liberado_ate = 0; fecharAvaliacaoVencida_(r, Date.now()); gravarRecuperacao_(r); });
+    const gravar = lerRecuperacoes_().filter(function (r) { return r.questionario_id === id && lista.indexOf(r.email) !== -1 && r.liberado_ate > Date.now(); });
+    gravar.forEach(function (r) { r.liberado_ate = 0; fecharAvaliacaoVencida_(r, Date.now()); });
+    gravarRecuperacoesEmLote_(gravar);
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, lista);
 }
 
 /** Correção apagada: tira a indicação de quem ainda não começou a recuperação. */
 function removerRecuperacoesNaoIniciadas_(id, emails) {
-  const aba = aba_('Recuperacoes');
-  lerRecuperacoes_().filter(function (r) { return r.questionario_id === id && emails.indexOf(r.email) !== -1 && !r.dados.iniciada_em; })
-    .map(function (r) { return r._linha; }).sort(function (a, b) { return b - a; })
-    .forEach(function (l) { aba.deleteRow(l); });
+  excluirLinhas_(aba_('Recuperacoes'), lerRecuperacoes_()
+    .filter(function (r) { return r.questionario_id === id && emails.indexOf(r.email) !== -1 && !r.dados.iniciada_em; })
+    .map(function (r) { return r._linha; }));
 }
 
 // ============================================================
@@ -674,7 +705,7 @@ function profReabrirAvaliacaoRec(id, email) {
     delete r.dados.concluida_em;
     gravarRecuperacao_(r);
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, [email]);
 }
 
 // ============================================================

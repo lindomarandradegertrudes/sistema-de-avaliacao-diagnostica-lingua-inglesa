@@ -157,6 +157,22 @@ function invalidarCacheAba_(nome) {
   try { CacheService.getScriptCache().remove('tab:' + nome); } catch (e) { /* sem cache: segue */ }
 }
 
+/**
+ * Exclui várias linhas de uma aba de uma vez: linhas seguidas saem num único deleteRows
+ * (excluir linha por linha custa quase 1 s cada uma). De baixo para cima, para os números não mudarem.
+ */
+function excluirLinhas_(aba, linhas) {
+  const lista = linhas.filter(function (l) { return l > 1; }).sort(function (a, b) { return b - a; })
+    .filter(function (l, i, arr) { return i === 0 || arr[i - 1] !== l; });
+  let i = 0;
+  while (i < lista.length) {
+    let j = i;
+    while (j + 1 < lista.length && lista[j + 1] === lista[j] - 1) j++;
+    aba.deleteRows(lista[j], j - i + 1);
+    i = j + 1;
+  }
+}
+
 /** Lê uma aba como lista de objetos. Datas viram texto (google.script.run não transporta Date). */
 function lerTabela_(nome) {
   if (!ABAS_EM_CACHE_[nome]) {

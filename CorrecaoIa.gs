@@ -253,8 +253,7 @@ function validarFeedbackIa_(f, q) {
 function apagarRascunhosIa_(id, emails) {
   const r = lerRascunhosIa_(id);
   const aba = garantirAba_('RascunhosTda');
-  emails.map(function (e) { return r[e] && r[e]._linha; }).filter(Boolean).sort(function (a, b) { return b - a; })
-    .forEach(function (l) { aba.deleteRow(l); });
+  excluirLinhas_(aba, emails.map(function (e) { return r[e] && r[e]._linha; }).filter(Boolean));
 }
 
 function profDescartarRascunhoIa(id, email) {

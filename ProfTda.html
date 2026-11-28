@@ -381,6 +381,30 @@
    * Copia JÁ, no mesmo instante do clique (sem esperar o servidor): o Chrome só deixa copiar logo depois do clique.
    * Por isso o texto precisa estar pronto antes; se não estiver, quem chama busca e pede um 2º clique.
    */
+  /**
+   * Junta à tela o que voltou de uma ação. Ações do professor devolvem só os alunos afetados (parcial);
+   * as demais devolvem a tela inteira. Se a TDA aberta já for outra, ignora o parcial.
+   */
+  function aplicarResultadoTda(r) {
+    if (!r || !r.parcial) { tdaEstado.dados = r; return; }
+    const d = tdaEstado.dados;
+    if (!d || d.questionario.id !== r.questionario_id) return;
+    Object.keys(r.correcoes).forEach((e) => {
+      const a = d.alunos.find((x) => x.email === e);
+      if (a) a.correcao = r.correcoes[e];
+    });
+    d.recuperacoes = d.recuperacoes || {};
+    Object.keys(r.recuperacoes).forEach((e) => {
+      if (r.recuperacoes[e]) d.recuperacoes[e] = r.recuperacoes[e]; else delete d.recuperacoes[e];
+    });
+    if (d.correcaoIa && d.correcaoIa.rascunhos) r.semRascunhoIa.forEach((e) => { delete d.correcaoIa.rascunhos[e]; });
+  }
+
+  // A aba Alunos (médias) é atualizada por trás, sem fazer o professor esperar.
+  function atualizarAlunosPorTras() {
+    chamar('profListarAlunos').then((lista) => { estado.alunos = lista; renderAlunos(); }).catch(() => {});
+  }
+
   function copiarTextoTda(texto, campo) {
     campo.hidden = false; campo.value = texto; campo.focus(); campo.select();
     let ok = false;
@@ -742,7 +766,7 @@
       if (ra) {
         if (!confirm('Reabrir as atividades deste aluno? As respostas já dadas continuam valendo e a nota da recuperação fica em aberto até ele terminar. Depois, libere com "▶ Liberar agora".')) return;
         comBotao(ra, async () => {
-          tdaEstado.dados = await chamar('profReabrirAvaliacaoRec', tdaEstado.dados.questionario.id, ra.dataset.recReabrir);
+          aplicarResultadoTda(await chamar('profReabrirAvaliacaoRec', tdaEstado.dados.questionario.id, ra.dataset.recReabrir));
           renderTda();
           avisar('Atividades reabertas. Marque o aluno e clique em "▶ Liberar agora" para ele continuar.');
         });
@@ -767,11 +791,11 @@
       if (acao !== 'atualizar' && !emails.length) { avisar('Marque pelo menos um aluno.', true); return; }
       if (acao === 'tirar' && !confirm('Tirar a indicação dos alunos marcados?')) return;
       comBotao(b, async () => {
-        tdaEstado.dados = acao === 'indicar' ? await chamar('profIndicarRecuperacao', id, emails, true)
-          : acao === 'tirar' ? await chamar('profIndicarRecuperacao', id, emails, false)
+        aplicarResultadoTda(acao === 'indicar' ? await chamar('profIndicarRecuperacao', id, emails, true)
+          : acao === 'tirar' ? await chamar('profTirarRecuperacao', id, emails)
           : acao === 'liberar' ? await chamar('profLiberarRecuperacao', id, emails)
           : acao === 'encerrar' ? await chamar('profEncerrarRecuperacao', id, emails)
-          : await chamar('profTdaResultados', id);
+          : await chamar('profTdaResultados', id));
         renderTda();
         if (acao === 'liberar') avisar('Recuperação liberada por 1 hora para ' + emails.length + ' aluno(s).');
         if (acao === 'encerrar') avisar('Liberação encerrada.');
@@ -850,11 +874,10 @@
       comBotao(ev.target, async () => {
         const fb = lerFeedbackCorrecao();
         const feedback = fb ? { porques: fb.porques, pontos_fortes: fb.pontos_fortes, melhorar: fb.melhorar, estudar: fb.estudar, versao_corrigida: fb.versao_corrigida } : null;
-        tdaEstado.dados = await chamar('profCorrigirTda', tdaEstado.dados.questionario.id, emails, tdaEstado.niveis, $('mt-comentario').value, feedback);
+        aplicarResultadoTda(await chamar('profCorrigirTda', tdaEstado.dados.questionario.id, emails, tdaEstado.niveis, $('mt-comentario').value, feedback));
         $('modal-tda').close();
         renderTda();
-        estado.alunos = await chamar('profListarAlunos');
-        renderAlunos();
+        atualizarAlunosPorTras();
         avisar(fb ? 'Correção publicada com o feedback. O aluno já pode ver.' : 'Correção salva. O aluno já pode ver a nota e o comentário.');
       });
     });
@@ -887,11 +910,10 @@
     $('mt-apagar').addEventListener('click', (ev) => {
       if (!confirm('Apagar a correção? A nota sai da média e o aluno volta a poder editar a entrega.')) return;
       comBotao(ev.target, async () => {
-        tdaEstado.dados = await chamar('profApagarCorrecaoTda', tdaEstado.dados.questionario.id, tdaEstado.unidade.alvos.map((m) => m.email));
+        aplicarResultadoTda(await chamar('profApagarCorrecaoTda', tdaEstado.dados.questionario.id, tdaEstado.unidade.alvos.map((m) => m.email)));
         $('modal-tda').close();
         renderTda();
-        estado.alunos = await chamar('profListarAlunos');
-        renderAlunos();
+        atualizarAlunosPorTras();
       });
     });
   }

@@ -485,6 +485,30 @@ function profTdaResultados_(id) {
   };
 }
 
+/**
+ * Depois de uma ação do professor (corrigir, indicar, liberar…): devolve só o que mudou para os alunos afetados
+ * (a correção e a recuperação de cada um), em vez da tela inteira de Resultados. A tela junta isso ao que já tem.
+ * semRascunhoIa: e-mails cujo rascunho da IA saiu da fila.
+ */
+function resultadosParciaisTda_(id, emails, semRascunhoIa) {
+  return comLeituraUnica_(function () {
+    const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); });
+    const q = buscarTda_(id);
+    const correcoes = {}, recuperacoes = {};
+    alvos.forEach(function (e) { correcoes[e] = null; recuperacoes[e] = null; });
+    lerRespostas_().forEach(function (r) {
+      if (r.questionario_id === id && alvos.indexOf(r.email) !== -1) correcoes[r.email] = correcaoDe_(r);
+    });
+    const recs = recuperacoesAtualizadas_(id, null).filter(function (r) { return alvos.indexOf(r.email) !== -1; });
+    // Os treinos (aba Jogadas, a mais pesada) só importam para quem já começou a recuperação.
+    const jogadas = recs.some(function (r) { return r.dados && (r.dados.iniciada_em || Object.keys(r.dados.treinos || {}).length); }) ? jogadasRec_(null) : {};
+    const agora = Date.now();
+    const habs = q.tda.habilidades || [];
+    recs.forEach(function (r) { recuperacoes[r.email] = situacaoRecuperacao_(r, agora, habs, jogadas); });
+    return { parcial: true, questionario_id: id, correcoes: correcoes, recuperacoes: recuperacoes, semRascunhoIa: semRascunhoIa || [] };
+  });
+}
+
 /** Grava a correção (níveis 1–4 por critério + comentário) para um ou mais alunos. */
 /** feedback (opcional): o feedback detalhado revisado (correção com IA ou escrito pelo professor). */
 function profCorrigirTda(id, emails, niveis, comentario, feedback) {
@@ -515,22 +539,19 @@ function profCorrigirTda(id, emails, niveis, comentario, feedback) {
     // Publicado: o rascunho da IA (se havia) sai da fila.
     apagarRascunhosIa_(id, alvos);
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, alvos, alvos);
 }
 
 function profApagarCorrecaoTda(id, emails) {
   exigirProfessor_();
   const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); });
   comTrava_(function () {
-    const aba = aba_('Respostas');
-    lerRespostas_()
+    excluirLinhas_(aba_('Respostas'), lerRespostas_()
       .filter(function (r) { return r.questionario_id === id && alvos.indexOf(r.email) !== -1; })
-      .map(function (r) { return r._linha; })
-      .sort(function (a, b) { return b - a; })
-      .forEach(function (l) { aba.deleteRow(l); });
+      .map(function (r) { return r._linha; }));
     removerRecuperacoesNaoIniciadas_(id, alvos);
   });
-  return profTdaResultados(id);
+  return resultadosParciaisTda_(id, alvos);
 }
 
 // ============================================================
