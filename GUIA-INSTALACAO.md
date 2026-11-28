@@ -4,6 +4,112 @@ Faça tudo com a sua **conta institucional**.
 
 ---
 
+# ✅ Como trocar um arquivo sem erro (vale para todas as atualizações)
+
+1. No editor do Apps Script, abra o arquivo e **clique dentro do código**.
+2. **Ctrl+A**: o texto todo fica azul, **até a última linha**.
+3. **Delete**: confira que sobrou só a linha 1, vazia.
+4. Cole a versão nova (abra o arquivo do computador no Bloco de Notas, Ctrl+A, Ctrl+C).
+5. **Ctrl+S** e confira que nenhum arquivo ficou com a **bolinha laranja** (= não salvo).
+6. **Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar** (só salvar não basta: os links usam a versão implantada) → **F5** nas páginas.
+
+**Erro "Identifier '…' has already been declared"** = o conteúdo ficou colado **duas vezes** (o Delete não apagou tudo). Repita os passos 1 a 4 nesse arquivo.
+
+**Tamanho de cada arquivo nesta versão** (número de linhas no editor; pode variar 1 para mais):
+
+| Arquivo | Linhas | Arquivo | Linhas | Arquivo | Linhas |
+|---|---|---|---|---|---|
+| Aluno.html | 1645 | Desempenho.gs | 114 | ProfRelatorios.html | 316 |
+| AlunoTeste.gs | 104 | Diarias.gs | 428 | ProfTda.html | 1145 |
+| Caso.html | 14 | Dificuldades.gs | 277 | Professor.html | 1094 |
+| CasoEstilo.html | 257 | Estilo.html | 95 | Questionarios.gs | 621 |
+| CasoMotor.html | 889 | Fichas.gs | 444 | Recuperacao.gs | 769 |
+| Casos.gs | 949 | Gerador.gs | 621 | Reescrita.gs | 318 |
+| CasosAno.gs | 396 | Grupos.gs | 131 | Relatorios.gs | 219 |
+| CasosAno6.gs | 579 | Habilidades.gs | 109 | RelatoriosJogos.gs | 481 |
+| CasosAno7.gs | 550 | Manual.html | 466 | Tda.gs | 669 |
+| CasosAno8.gs | 540 | Medicao.html | 60 | Teste.gs | 222 |
+| CasosAno9.gs | 561 | ProfAlunoTeste.html | 87 | | |
+| CasosBase.gs | 762 | ProfDesempenho.html | 101 | | |
+| CasosPadrao.gs | 287 | ProfDiarias.html | 355 | | |
+| Ciclos.gs | 329 | ProfDificuldades.html | 236 | | |
+| Codigo.gs | 670 | ProfGrupos.html | 279 | | |
+| CorrecaoIa.gs | 333 | ProfJogos.html | 641 | | |
+| | | ProfRelJogos.html | 335 | | |
+
+**Atualizando de uma versão bem antiga?** É mais simples trocar **todos** os arquivos da tabela e criar os que ainda não existem no editor (**+ > Script** para `.gs`, **+ > HTML** para `.html`, com o nome sem a extensão).
+
+---
+
+# 👀 Equipe diretiva (acesso só para ver)
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Codigo`, `Questionarios`, `Tda`, `Recuperacao`, `Diarias`, `Relatorios`, `RelatoriosJogos` | apague tudo e cole as novas versões (.gs) |
+| `Professor`, `ProfTda` | apague tudo e cole as novas versões (.html) |
+
+## Como liberar
+1. **Configurações › Equipe diretiva (só ver)**: escreva os e-mails, separados por vírgula, e clique em **Salvar**.
+2. Logo abaixo do campo aparece o **link da equipe** (o endereço do app com `?equipe` no fim). Clique em **Copiar** e envie à equipe.
+3. Quem está na lista abre o painel em **modo só ver**, com uma faixa azul: Turmas, Alunos, Questionários e TDAs (só Resultados; o botão vira **👁 Ver correção**), Entregas diárias, Relatórios e Relatórios de jogos.
+4. Ficam de fora: Grupos, Jogos, Habilidades, Aluno teste, ⚡ Desempenho, Configurações, todos os botões que alteram dados e as exportações para planilha (a planilha seria criada no seu Drive). O servidor também recusa qualquer alteração vinda da equipe.
+5. Quem **não** está na lista e abre o link `?equipe` vê **"Acesso não autorizado"**, nunca o cadastro de aluno. A planilha ganha a linha **equipe** na aba Config (criada sozinha ao salvar).
+
+---
+
+# ✍️ Reescrita da TDA (1ª chance) e 🔁 2ª chance (as 10 questões)
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Reescrita` | **arquivo novo:** **+ > Script**, nome `Reescrita`, cole **Reescrita.gs** |
+| `Codigo`, `Tda`, `Questionarios`, `Recuperacao`, `CorrecaoIa`, `AlunoTeste` | apague tudo e cole as novas versões (.gs) |
+| `Aluno`, `ProfTda`, `ProfDesempenho`, `Manual` | apague tudo e cole as novas versões (.html) |
+
+## Como funciona
+1. **Quem pode reescrever:** quem teve a TDA corrigida com nota **menor que 10** (individual ou em grupo). O aluno vê o selo **✍️ Reescrever** e, dentro da TDA, o cartão **✍️ Reescrita**.
+2. **Abrir:** em **Resultados da TDA**, botão **✍️ Reescrita** (no topo): marque a(s) turma(s) (a turma TESTE aparece por último), escolha os minutos (padrão 60) e clique em **Abrir reescrita** (ou **Encerrar agora**).
+3. **O aluno:** o editor começa com o **texto original**, com a correção e o feedback na mesma tela. Salva sozinho no servidor (continua de qualquer Chromebook) e pode **atualizar até você corrigir**. Não dá para colar texto e as saídas da tela ficam registradas, como na TDA (o **Aluno Teste** pode colar, para testar).
+4. **Texto do papel:** na tela de correção de quem não tem entrega online, **✍️ Digitar o texto entregue no papel** (pode colar). Ele vira a 1ª entrega do aluno, marcada "professor (texto do papel)", e pode ser editado depois.
+5. **Corrigir a reescrita:** no cartão, **✍️ Corrigir a reescrita**. A tela mostra a correção da 1ª entrega em cima e **a 1ª entrega e a reescrita lado a lado**; a rubrica já vem com os níveis da 1ª correção. Os botões no topo trocam entre a correção da reescrita e a da 1ª entrega. **Vale a maior nota** (entra nas médias e relatórios); corrigida, a reescrita fecha para o aluno (**Apagar correção da reescrita** reabre).
+6. **Com IA:** no cartão 🤖 Corrigir com IA, escolha **✍️ Reescritas**. O pedido leva a 1ª versão, a sua correção e a reescrita; a IA cobra **só o que foi apontado** na 1ª correção e não dá nível menor que o da 1ª. Cole a resposta no mesmo campo: o app reconhece que é de reescrita. (Só TDAs individuais.)
+7. **O aluno vê** as duas notas e qual vale; a 1ª correção fica em **"Ver a 1ª correção"**.
+8. **2ª chance (as 10 questões):** a tabela **🔁 2ª chance: recuperação** ganha a coluna **✍️ Reescrita**. Dá para indicar quem continua abaixo de 10 (inclusive quem não reescreveu); **quem enviou a reescrita e ainda não foi corrigido não pode ser indicado** (corrija antes). Vale a maior nota entre TDA, reescrita e recuperação.
+9. As confirmações de envio do aluno ("Enviar a TDA?" e "✅ Entrega enviada") passam a ser janelas do próprio app, sem o endereço do Google no topo.
+10. A planilha ganha a aba **Reescritas** e a coluna **origem** na aba Entregas (criadas sozinhas).
+
+---
+
+# ⚡ Desempenho: medir e acelerar o app
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Desempenho` | **arquivo novo:** **+ > Script**, nome `Desempenho`, cole **Desempenho.gs** |
+| `Medicao` | **arquivo novo:** **+ > HTML**, nome `Medicao`, cole **Medicao.html** |
+| `ProfDesempenho` | **arquivo novo:** **+ > HTML**, nome `ProfDesempenho`, cole **ProfDesempenho.html** |
+| `Codigo`, `Casos`, `Ciclos`, `Tda`, `Questionarios`, `Recuperacao`, `CorrecaoIa`, `Dificuldades`, `Fichas`, `AlunoTeste` | apague tudo e cole as novas versões (.gs) |
+| `Aluno`, `Caso`, `CasoMotor`, `Professor`, `ProfTda` | apague tudo e cole as novas versões (.html) |
+
+## Como usar
+1. Aba **⚡ Desempenho**: **Ligar** a medição e recarregar (F5) as páginas dos alunos. O app cronometra cada ação (sem nomes nem e-mails) e envia em pacotes.
+2. A tabela mostra, por ação: **Típico**, **Lentas (90%)**, **Pior**, **Erros** (com o motivo) e **Fila**. O **ping** é só a rede + o Google.
+3. **🔎 Por dentro** (ações do professor): quanto o servidor gastou em cada parte (ler cada aba da planilha, cache, esperar a trava).
+4. **Apagar medições** limpa a tabela; **Desligar** quando não precisar mais.
+5. O que já foi acelerado: cópia das abas que mudam pouco por até 1 minuto, painel do aluno em duas partes (as missões chegam logo depois), ações do professor devolvendo só os alunos afetados, recuperações gravadas em bloco e Resultados da TDA sem o texto inteiro de cada entrega (ele vem ao abrir a correção).
+6. A planilha ganha a aba **Desempenho** (criada sozinha).
+
+---
+
+# 📊 Entregas diárias: planilha por turma
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Diarias` | apague tudo e cole a nova versão (.gs) |
+| `ProfDiarias` | apague tudo e cole a nova versão (.html) |
+
+Na aba **Entregas diárias**, escolha o período e clique em **📊 Planilha por turma**: cria uma planilha nova no seu Drive com **uma aba por turma** (sem as turmas TESTE), **uma coluna por aula** (E entregou · N não entregou · D dispensado · vazio pendente, com cores) e os totais (entregues, aulas válidas, %, cor e bônus). Pode gerar quantas vezes quiser; não fecha o período.
+
+---
+
 # ⏱ Abertura com tempo, por turma (questionários e TDAs)
 
 **Antes de colar, deixe cada arquivo totalmente vazio (Ctrl+A, Delete).**
