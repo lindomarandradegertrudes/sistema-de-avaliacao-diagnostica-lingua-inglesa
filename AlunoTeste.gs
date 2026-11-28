@@ -90,7 +90,15 @@ function alunoApagarTdaTeste(id) {
     }).map(function (e) { return e._linha; }));
     apagar(aba_('Respostas'), lerRespostas_().filter(function (r) { return r.questionario_id === id && r.email === aluno.email; }).map(function (r) { return r._linha; }));
     apagarRascunhosIa_(id, [aluno.email]);
+    // Reescrita: também só se todos os integrantes forem alunos de teste.
+    apagar(garantirAba_('Reescritas'), lerReescritas_().filter(function (e) {
+      return e.questionario_id === id && e.membros.indexOf(aluno.email) !== -1 && e.membros.every(ehEmailAlunoTeste_);
+    }).map(function (e) { return e._linha; }));
   });
   if (chave && lerRascunhoEntrega_(id, chave)) gravarRascunhoEntrega_(id, chave, { titulo: '', texto: '', formato: '', link: '', anexos: [] }, aluno.email);
+  const chaveR = aluno.email;
+  [chaveR].concat(chave && chave !== chaveR ? [chave] : []).forEach(function (k) {
+    if (lerRascunhoEntrega_(idReescrita_(id), k)) gravarRascunhoEntrega_(idReescrita_(id), k, { titulo: '', texto: '', formato: '', link: '', anexos: [] }, aluno.email);
+  });
   return alunoAbrirTda(id);
 }

@@ -46,7 +46,13 @@ function situacaoCorrecaoIa_(q) {
   Object.keys(rasc).forEach(function (e) { rascunhos[e] = Object.assign({ criado_em: rasc[e].criado_em }, rasc[e].rascunho); });
   // Habilidades que podem ir no "o que estudar" (da série e da Trilha Base).
   const habilidades = (HABILIDADES[q.serie] || []).concat(HABILIDADES.base || []).map(function (h) { return { id: h.id, nome: h.nome.replace(/^Base: /, '') }; });
-  return { comTexto: comTexto, rascunhos: rascunhos, lote: LOTE_CORRECAO_IA, habilidades: habilidades, mostrarCorrigida: q.tda.mostrarCorrigida === true };
+  // Reescritas ainda sem correção: quem tem texto suficiente e quem já tem rascunho da IA.
+  const textosRw = textosReescritaParaIa_(q.id);
+  const rascRw = lerRascunhosIa_(idReescrita_(q.id));
+  const reescrita = { comTexto: {}, rascunhos: {} };
+  Object.keys(textosRw).forEach(function (e) { reescrita.comTexto[e] = textosRw[e].palavras >= MIN_PALAVRAS_IA; });
+  Object.keys(rascRw).forEach(function (e) { if (textosRw[e]) reescrita.rascunhos[e] = Object.assign({ criado_em: rascRw[e].criado_em }, rascRw[e].rascunho); });
+  return { comTexto: comTexto, rascunhos: rascunhos, lote: LOTE_CORRECAO_IA, habilidades: habilidades, mostrarCorrigida: q.tda.mostrarCorrigida === true, reescrita: reescrita };
 }
 
 function habilidadesParaIa_(q) {
@@ -60,31 +66,43 @@ function habilidadesParaIa_(q) {
 }
 
 /** Texto do pedido de um lote (até 10 alunos). */
-function profPedidoCorrecaoIa(id, emails) {
-  return comTempos_(function () { return profPedidoCorrecaoIa_(id, emails); });
+/** alvo: 'reescrita' para corrigir as reescritas (o pedido leva a 1ª versão, a correção anterior e o texto refeito). */
+function profPedidoCorrecaoIa(id, emails, alvo) {
+  return comTempos_(function () { return profPedidoCorrecaoIa_(id, emails, alvo); });
 }
 
-function profPedidoCorrecaoIa_(id, emails) {
+function profPedidoCorrecaoIa_(id, emails, alvo) {
   exigirProfessor_();
   const q = buscarTda_(id);
+  const rw = alvo === 'reescrita';
   if (q.tda.modo === 'grupo') throw new Error('A correção com IA é só para TDAs individuais.');
   const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); }).filter(String);
   if (!alvos.length) throw new Error('Marque pelo menos um aluno.');
   if (alvos.length > LOTE_CORRECAO_IA) throw new Error('Cada lote tem no máximo ' + LOTE_CORRECAO_IA + ' alunos.');
-  const textos = textosParaIa_(id);
+  const textos = rw ? textosReescritaParaIa_(id) : textosParaIa_(id);
+  const originais = rw ? textosParaIa_(id) : null;
   const nomes = nomesPorEmail_();
-  const corrigidos = {};
-  lerRespostas_().forEach(function (r) { if (r.questionario_id === id) corrigidos[r.email] = true; });
+  const corrigidos = {}, anteriores = {};
+  lerRespostas_().forEach(function (r) { if (r.questionario_id === id) { corrigidos[r.email] = true; anteriores[r.email] = correcaoDe_(r); } });
   alvos.forEach(function (e) {
     const nome = nomes[e] || e;
-    if (corrigidos[e]) throw new Error(nome + ' já foi corrigido. Recarregue a página.');
-    if (!textos[e] || textos[e].palavras < MIN_PALAVRAS_IA) throw new Error(nome + ' não tem texto no editor: corrija à mão.');
+    if (rw) {
+      if (!textos[e] || textos[e].palavras < MIN_PALAVRAS_IA) throw new Error(nome + ' não tem reescrita para corrigir (ou já foi corrigida). Recarregue a página.');
+    } else {
+      if (corrigidos[e]) throw new Error(nome + ' já foi corrigido. Recarregue a página.');
+      if (!textos[e] || textos[e].palavras < MIN_PALAVRAS_IA) throw new Error(nome + ' não tem texto no editor: corrija à mão.');
+    }
   });
 
   const t = q.tda;
   const habs = habilidadesParaIa_(q);
   const L = [];
-  L.push('Você vai me ajudar a corrigir uma TDA (Tarefa de Desempenho Autêntico) de inglês de alunos do ' + q.serie + ' ano de uma escola pública de Joinville (SC).');
+  if (rw) {
+    L.push('Você vai me ajudar a corrigir a REESCRITA de uma TDA (Tarefa de Desempenho Autêntico) de inglês de alunos do ' + q.serie + ' ano de uma escola pública de Joinville (SC).');
+    L.push('Cada aluno recebeu a correção da 1ª versão (níveis, comentário e erros apontados) e reescreveu o texto. Avalie a REESCRITA com a mesma rubrica e mostre o que melhorou.');
+  } else {
+    L.push('Você vai me ajudar a corrigir uma TDA (Tarefa de Desempenho Autêntico) de inglês de alunos do ' + q.serie + ' ano de uma escola pública de Joinville (SC).');
+  }
   L.push('Os alunos têm pouco conhecimento de inglês. Sou o professor: vou revisar a sua correção antes de publicar.');
   L.push('');
   L.push('TDA: "' + q.titulo + '"');
@@ -120,12 +138,22 @@ function profPedidoCorrecaoIa_(id, emails) {
   L.push('- "melhorar": de 1 a 4 erros reais do texto: "trecho" (como o aluno escreveu), "correcao" (forma certa em inglês) e "explicacao" (em português, curta).');
   L.push('- "estudar": de 1 a 3 habilidades (ids da lista) ligadas aos erros, com "motivo" curto em português.');
   L.push('- "versao_corrigida": o MESMO texto do aluno com os erros corrigidos, mantendo as ideias, a ordem e o nível simples. Não acrescente conteúdo nem reescreva do zero.');
+  if (rw) {
+    // Decidido com o professor: na reescrita, só conta o que foi pedido na 1ª correção.
+    L.push('- REESCRITA: avalie SÓ se o aluno atendeu ao que foi apontado na correção da 1ª versão (níveis, "porque", comentário e erros apontados). Não cobre nada novo.');
+    L.push('- Níveis: para cada critério, suba o nível conforme o aluno corrigiu o que foi apontado nele. Erros que a 1ª correção NÃO citou não baixam o nível. Nunca dê nível MENOR que o da 1ª correção.');
+    L.push('- "porque": diga o que o aluno corrigiu do que foi pedido (e o que ainda falta do que foi pedido), citando trechos da reescrita.');
+    L.push('- "pontos_fortes": as correções que o aluno fez.');
+    L.push('- "melhorar": SOMENTE erros da lista "Erros apontados" (ou do comentário) que AINDA estão na reescrita. Não aponte nenhum erro novo. Se ele corrigiu tudo, deixe a lista vazia [].');
+    L.push('- "estudar": só habilidades ligadas ao que ainda falta corrigir (pode ficar vazio).');
+    L.push('- "versao_corrigida": a REESCRITA com apenas os erros apontados que restaram corrigidos; não mude mais nada.');
+  }
   L.push('- Fale com o aluno pelo primeiro nome, em tom encorajador e direto (ex.: "Ana, você…").');
   L.push('- Use exatamente o "codigo" de cada aluno. Responda SOMENTE com o JSON, dentro de um bloco ```json, sem comentários.');
   L.push('');
   L.push('FORMATO (o conteúdo é só exemplo):');
   L.push('```json');
-  L.push(JSON.stringify({ tipo: 'correcao', alunos: [{
+  L.push(JSON.stringify({ tipo: rw ? 'reescrita' : 'correcao', alunos: [{
     codigo: codigoAlunoIa_(alvos[0]),
     criterios: daIa.map(function (r) { return { nivel: 3, porque: 'Exemplo: você usou bem o passado em "I visited my grandma", mas trocou o verbo em "I go to the beach".' }; }),
     pontos_fortes: ['Exemplo: seu texto responde à situação e tem começo, meio e fim.'],
@@ -135,14 +163,37 @@ function profPedidoCorrecaoIa_(id, emails) {
   }] }, null, 1));
   L.push('```');
   L.push('');
-  L.push('TEXTOS DOS ALUNOS (' + alvos.length + '):');
+  L.push((rw ? 'REESCRITAS DOS ALUNOS (' : 'TEXTOS DOS ALUNOS (') + alvos.length + '):');
+  const corta = function (s) { return s.length > MAX_CARACTERES_TEXTO_IA ? s.slice(0, MAX_CARACTERES_TEXTO_IA) + ' […]' : s; };
   alvos.forEach(function (e) {
     const x = textos[e];
     L.push('');
     L.push('=== codigo: ' + codigoAlunoIa_(e) + ' · primeiro nome: ' + String(nomes[e] || '').split(' ')[0] + ' ===');
+    if (rw) {
+      const o = originais[e];
+      const c = anteriores[e];
+      L.push('1ª VERSÃO (já corrigida):');
+      L.push('<<<');
+      L.push(o ? corta(o.texto) : '(entregue no papel; o texto não está no app)');
+      L.push('>>>');
+      if (c) {
+        L.push('CORREÇÃO DA 1ª VERSÃO: ' + daIa.map(function (r) {
+          const i = t.rubrica.indexOf(r);
+          return r.criterio + ' = nível ' + (c.niveis[i] || '?');
+        }).join('; ') + '.');
+        if (c.comentario) L.push('Comentário do professor: ' + c.comentario);
+        const fb = c.feedback || {};
+        daIa.forEach(function (r) {
+          const pq = (fb.porques || [])[t.rubrica.indexOf(r)];
+          if (pq) L.push('Por que (' + r.criterio + '): ' + pq);
+        });
+        if ((fb.melhorar || []).length) L.push('Erros apontados: ' + fb.melhorar.map(function (m) { return '"' + m.trecho + '" → "' + m.correcao + '"'; }).join('; '));
+      }
+      L.push('REESCRITA (avalie esta):');
+    }
     if (x.titulo) L.push('Título: ' + x.titulo);
     L.push('<<<');
-    L.push(x.texto.length > MAX_CARACTERES_TEXTO_IA ? x.texto.slice(0, MAX_CARACTERES_TEXTO_IA) + ' […]' : x.texto);
+    L.push(corta(x.texto));
     L.push('>>>');
   });
   return L.join('\n');
@@ -158,6 +209,9 @@ function profImportarCorrecaoIa_(id, texto) {
   const q = buscarTda_(id);
   if (q.tda.modo === 'grupo') throw new Error('A correção com IA é só para TDAs individuais.');
   const d = extrairJson_(texto);
+  // A resposta diz se é das reescritas ("tipo": "reescrita"): os rascunhos ficam separados ("<id>#r").
+  const rw = d.tipo === 'reescrita';
+  const qidRasc = rw ? idReescrita_(id) : id;
   const lista = Array.isArray(d.alunos) ? d.alunos : [];
   if (!lista.length) throw new Error('A resposta não tem a lista "alunos". Peça ao Claude para enviar o JSON completo no formato do pedido.');
   // A IA avalia só os critérios que não são "só o professor"; esses voltam sem nível, para o professor marcar.
@@ -170,9 +224,9 @@ function profImportarCorrecaoIa_(id, texto) {
   lerTabela_('Alunos').forEach(function (a) {
     if (turmas.indexOf(String(a.turma)) !== -1) porCodigo[codigoAlunoIa_(a.email)] = String(a.email).toLowerCase();
   });
-  const textos = textosParaIa_(id);
+  const textos = rw ? textosReescritaParaIa_(id) : textosParaIa_(id);
   const corrigidos = {};
-  lerRespostas_().forEach(function (r) { if (r.questionario_id === id) corrigidos[r.email] = true; });
+  if (!rw) lerRespostas_().forEach(function (r) { if (r.questionario_id === id) corrigidos[r.email] = true; });
   const validas = {};
   ['base', q.serie].forEach(function (s) { (HABILIDADES[s] || []).forEach(function (h) { validas[h.id] = true; }); });
   const txt = function (v, max) { return String(v == null ? '' : v).trim().slice(0, max || 600); };
@@ -186,7 +240,7 @@ function profImportarCorrecaoIa_(id, texto) {
     if (!email) { avisos.push(onde + ': código desconhecido, ignorado.'); return; }
     const nome = nomes[email] || email;
     if (corrigidos[email]) { avisos.push(nome + ': já tem correção publicada, ignorado.'); return; }
-    if (!textos[email]) { avisos.push(nome + ': não tem entrega nesta TDA, ignorado.'); return; }
+    if (!textos[email]) { avisos.push(nome + (rw ? ': não tem reescrita para corrigir (ou já foi corrigida), ignorado.' : ': não tem entrega nesta TDA, ignorado.')); return; }
     const crit = Array.isArray(a.criterios) ? a.criterios : [];
     if (crit.length !== n) { avisos.push(nome + ': veio com ' + crit.length + ' critérios (a rubrica tem ' + n + '), ignorado.'); return; }
     const niveis = crit.map(function (c) { return Number(c && c.nivel); });
@@ -211,21 +265,21 @@ function profImportarCorrecaoIa_(id, texto) {
   if (!emails.length) throw new Error('Nenhum rascunho importado. ' + avisos.join(' '));
   // Dentro da trava, só a aba pequena dos rascunhos.
   comTrava_(function () {
-    const atuais = lerRascunhosIa_(id);
+    const atuais = lerRascunhosIa_(qidRasc);
     const aba = garantirAba_('RascunhosTda');
     emails.forEach(function (e) {
-      const linha = linhaDe_('RascunhosTda', { questionario_id: id, email: e, rascunho_json: JSON.stringify(novos[e]), criado_em: new Date() });
+      const linha = linhaDe_('RascunhosTda', { questionario_id: qidRasc, email: e, rascunho_json: JSON.stringify(novos[e]), criado_em: new Date() });
       if (atuais[e]) aba.getRange(atuais[e]._linha, 1, 1, linha.length).setValues([linha]);
       else aba.appendRow(linha);
     });
   });
-  return { dados: profTdaResultados(id), importados: emails.length, avisos: avisos };
+  return { dados: profTdaResultados(id), importados: emails.length, avisos: avisos, reescrita: rw };
 }
 
 /** Rascunho de um aluno (com os nomes das habilidades), para o professor conferir. */
-function profVerRascunhoIa(id, email) {
+function profVerRascunhoIa(id, email, alvo) {
   exigirProfessor_();
-  const r = lerRascunhosIa_(id)[String(email).toLowerCase()];
+  const r = lerRascunhosIa_(alvo === 'reescrita' ? idReescrita_(id) : id)[String(email).toLowerCase()];
   if (!r) throw new Error('Este aluno não tem rascunho da IA.');
   const x = r.rascunho;
   x.estudar = (x.estudar || []).map(function (s) { return Object.assign({}, s, { nome: nomeHabilidade_(s.habilidade).replace(/^Base: /, '') }); });
@@ -271,9 +325,9 @@ function apagarRascunhosIa_(id, emails) {
   excluirLinhas_(aba, linhas);
 }
 
-function profDescartarRascunhoIa(id, email) {
+function profDescartarRascunhoIa(id, email, alvo) {
   exigirProfessor_();
   buscarTda_(id);
-  comTrava_(function () { apagarRascunhosIa_(id, [String(email).toLowerCase()]); });
+  comTrava_(function () { apagarRascunhosIa_(alvo === 'reescrita' ? idReescrita_(id) : id, [String(email).toLowerCase()]); });
   return profTdaResultados(id);
 }

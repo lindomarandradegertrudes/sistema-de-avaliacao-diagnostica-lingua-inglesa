@@ -55,16 +55,19 @@ function buscarQuestionario_(id) {
 /** percentual: na TDA com recuperação concluída, vale a maior nota (percentual_tda guarda a da TDA). */
 function lerRespostas_() {
   const recs = notasRecuperacao_();
+  const rws = notasReescrita_();
   return lerTabela_('Respostas').map(function (r) {
     let det = null;
     try { det = r.acertos_json ? JSON.parse(r.acertos_json) : null; } catch (e) { /* ignora */ }
     const email = String(r.email).toLowerCase();
     const pct = Number(r.percentual);
     const rec = recs[String(r.questionario_id) + '|' + email];
+    const rw = rws[String(r.questionario_id) + '|' + email];
+    const final = Math.max(pct, rw != null ? rw : -1, rec != null ? rec : -1);
     return {
       _linha: r._linha, questionario_id: String(r.questionario_id), email: email,
       turma: String(r.turma), pontuacao: Number(r.pontuacao), total: Number(r.total),
-      percentual: rec != null ? Math.max(pct, rec) : pct, percentual_tda: pct, recuperacao: rec != null ? rec : null,
+      percentual: final, percentual_tda: pct, recuperacao: rec != null ? rec : null, reescrita: rw != null ? rw : null,
       detalhe: det, origem: String(r.origem), respondido_em: String(r.respondido_em),
     };
   });

@@ -134,13 +134,21 @@ function alvosRecuperacao_(q, emails) {
     turmaDe[e] = String(a.turma);
     nomeDe[e] = String(a.nome);
   });
+  // Vale a melhor nota entre a TDA e a reescrita (a 1ª chance).
   const notas = {};
-  lerRespostas_().filter(function (r) { return r.questionario_id === q.id; }).forEach(function (r) { notas[r.email] = r.percentual_tda; });
+  lerRespostas_().filter(function (r) { return r.questionario_id === q.id; })
+    .forEach(function (r) { notas[r.email] = Math.max(r.percentual_tda, r.reescrita == null ? -1 : r.reescrita); });
+  // Reescrita enviada e ainda sem correção: corrija antes de indicar para a 2ª chance.
+  const rwPendente = {};
+  lerReescritas_().filter(function (r) { return r.questionario_id === q.id; }).forEach(function (r) {
+    r.membros.forEach(function (m) { if (!(r.correcao && r.correcao[m])) rwPendente[m] = true; });
+  });
   const res = {};
   alvos.forEach(function (e) {
     if (turmas.indexOf(turmaDe[e]) === -1) throw new Error('Há um aluno que não é do ' + q.serie + ' ano. Recarregue a página.');
     if (notas[e] == null) throw new Error((nomeDe[e] || e) + ' ainda não tem correção nesta TDA.');
-    if (notas[e] >= 100) throw new Error((nomeDe[e] || e) + ' tirou 10 nesta TDA e não precisa de recuperação.');
+    if (rwPendente[e]) throw new Error((nomeDe[e] || e) + ' enviou a reescrita e ela ainda não foi corrigida: corrija a reescrita antes de indicar para a 2ª chance.');
+    if (notas[e] >= 100) throw new Error((nomeDe[e] || e) + ' já tem nota 10 nesta TDA (contando a reescrita) e não precisa da 2ª chance.');
     res[e] = turmaDe[e];
   });
   return res;

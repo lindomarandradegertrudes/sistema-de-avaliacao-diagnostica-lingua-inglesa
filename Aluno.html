@@ -267,6 +267,21 @@
     <div id="ficha-corpo" style="max-height:70vh;overflow-y:auto;margin-top:8px"></div>
   </dialog>
 
+  <!-- Confirmação de envio do próprio app (o alert do navegador mostra o endereço do Google no topo). -->
+  <dialog id="enviado-dlg" style="text-align:center;min-width:260px">
+    <div style="font-size:2.6rem;line-height:1">✅</div>
+    <h2 id="enviado-texto" style="margin:8px 0 14px">Entrega enviada</h2>
+    <button class="btn primario" type="button" id="enviado-ok">OK</button>
+  </dialog>
+
+  <dialog id="pergunta-dlg" style="max-width:420px">
+    <p id="pergunta-texto" style="margin:0 0 16px;font-size:1.05rem"></p>
+    <div class="rodape-modal">
+      <button class="btn" type="button" id="pergunta-nao">Cancelar</button>
+      <button class="btn primario" type="button" id="pergunta-sim">Enviar</button>
+    </div>
+  </dialog>
+
   <dialog id="confirmar">
     <h2>Confira seus dados</h2>
     <p>Nome: <strong id="conf-nome"></strong><br>Turma: <strong id="conf-turma"></strong></p>
@@ -503,7 +518,9 @@
               <div style="flex:1"><strong>${esc(t.titulo)}</strong>
                 <div class="suave pequeno">${t.modo === 'grupo' ? 'Em grupo' : 'Individual'}${t.nota != null ? ' · nota ' + t.nota + '%' : ''}${t.ate
                   ? ` · ⏱ aberta até <strong>${esc(t.ate)}</strong>` : t.aguardando ? ' · ⏳ abre na aula, quando o professor liberar' : ''}</div></div>
-              <span class="selo ${SIT[t.situacao][0]}">${SIT[t.situacao][1]}</span>${t.recuperacao ? ' <span class="selo pendente-s">🔁 Recuperação</span>' : ''}
+              <span class="selo ${SIT[t.situacao][0]}">${SIT[t.situacao][1]}</span>${t.reescrita && !t.reescrita.corrigida ? (t.reescrita.aberta
+                ? ` <span class="selo enviada">✍️ Reescrita até ${esc(t.reescrita.ate)}</span>` : t.reescrita.enviada ? ' <span class="selo enviada">✍️ Reescrita enviada</span>'
+                : ' <span class="selo pendente-s">✍️ Reescrever</span>') : ''}${t.recuperacao ? ' <span class="selo pendente-s">🔁 2ª chance</span>' : ''}
               <button class="btn ${t.situacao === 'pendente' ? 'primario' : ''}" data-tda="${esc(t.id)}">${t.situacao === 'pendente' ? 'Fazer' : 'Abrir'}</button>
             </div>`).join('')
         : '<p class="vazio" style="padding:8px 0">Nenhuma TDA no momento.</p>';
@@ -765,7 +782,7 @@
         document.querySelector(`input[name="q${faltando[0] - 1}"]`).closest('.questao').scrollIntoView({ behavior: 'smooth' });
         return;
       }
-      if (!confirm('Enviar as respostas? Depois de enviar não será possível alterar.')) return;
+      if (!(await perguntarApp('Enviar as respostas? Depois de enviar não será possível alterar.'))) return;
       enviarQuiz(false);
     });
 
@@ -773,6 +790,8 @@
 
     // ---------- TDA ----------
     let tdaAtual = null;
+    // 'tda' = a entrega da TDA; 'reescrita' = refazendo o texto depois da correção (o mesmo editor).
+    let tdaModo = 'tda';
 
     $('tdas').addEventListener('click', async (ev) => {
       const id = ev.target.dataset.tda;
@@ -843,7 +862,7 @@
           <li>Sair desta tela para outras abas ou janelas <strong>fica registrado</strong> para o professor.</li>
           <li>Se a liberação acabar antes de você terminar, <strong>o que faltar vale zero</strong>.</li>
         </ul>
-        <p class="suave pequeno">Fica valendo a maior nota entre a TDA e a recuperação.</p>
+        <p class="suave pequeno">Fica valendo a maior nota entre a TDA, a reescrita e a recuperação.</p>
         <div class="linha" style="gap:8px;flex-wrap:wrap">
           <button class="btn primario" type="button" id="rec-iniciar">▶ Começar a questão 1</button>
           <button class="btn" type="button" id="rec-regras-voltar">Voltar para a TDA</button>
@@ -861,7 +880,7 @@
           <h2>🏁 Atividades concluídas</h2>
           <p>Você acertou <strong>${v.acertos} de ${v.total}</strong>. Nota da recuperação: <strong>${v.nota}</strong>.</p>
           ${v.motivo === 'tempo' ? '<p class="suave pequeno">A liberação terminou antes do fim: as questões que faltaram valeram zero.</p>' : ''}
-          <p class="suave pequeno">Fica valendo a maior nota entre a TDA e a recuperação.</p>
+          <p class="suave pequeno">Fica valendo a maior nota entre a TDA, a reescrita e a recuperação.</p>
           <button class="btn primario" type="button" id="rec-fim-voltar">Voltar para a TDA</button>
         </div>
         ${(v.correcao || []).length ? `<h2 style="margin:16px 0 8px">✅ Correção das questões</h2>${v.correcao.map((x) => `
@@ -953,11 +972,13 @@
       return b.map((x, k) => k % 2 ? esc(x) : (igual[k / 2] || !x ? esc(x) : `<mark>${esc(x)}</mark>`)).join('');
     }
 
-    function htmlFeedbackTda(t, c) {
+    /** base: o texto que foi corrigido (a 1ª entrega ou a reescrita), para destacar a versão corrigida. */
+    function htmlFeedbackTda(t, c, base) {
       const fb = c.feedback;
       const porques = t.rubrica.map((r, i) => ({ r, nivel: c.niveis[i], porque: (fb.porques || [])[i] })).filter((x) => x.porque);
       const melhorar = (fb.melhorar || []).filter((m) => m.trecho || m.correcao);
-      const original = t.entrega ? (t.entrega.formato === 'html' ? textoPuroAluno(t.entrega.texto) : t.entrega.texto) : '';
+      const b = base === undefined ? t.entrega : base;
+      const original = b && b.texto ? (b.formato === 'html' ? textoPuroAluno(b.texto) : b.texto) : '';
       return `
         ${porques.length ? `<div class="fb-sec"><h3>📝 Por que você ficou em cada nível</h3><ul>${porques.map((x) =>
           `<li><strong>${esc(x.r.criterio)}: ${x.nivel} – ${ROTULO_NIVEL[x.nivel] || ''}.</strong> ${esc(x.porque)}</li>`).join('')}</ul></div>` : ''}
@@ -1037,19 +1058,31 @@
 
       // Correção: nota, comentário e a rubrica com o nível recebido em cada critério.
       const c = t.correcao;
-      $('tda-correcao').innerHTML = c ? `
-        <div class="cartao">
-          <h2>Correção do professor</h2>
-          <div class="nota-tda">${c.percentual}%</div>
-          <p class="suave pequeno" style="margin-top:0">${c.pontuacao} de ${c.total} pontos</p>
-          ${c.comentario ? `<div class="feedback">💬 ${esc(c.comentario)}</div>` : ''}
+      const corpoCorrecao = (x, base) => `
+          <div class="nota-tda">${x.percentual}%</div>
+          <p class="suave pequeno" style="margin-top:0">${x.pontuacao} de ${x.total} pontos</p>
+          ${x.comentario ? `<div class="feedback">💬 ${esc(x.comentario)}</div>` : ''}
           <div class="tabela-rolagem" style="margin-top:12px"><table class="rub">
             <tr><th>Critério</th><th>4 – Excelente</th><th>3 – Satisfatório</th><th>2 – Em desenvolvimento</th><th>1 – Insuficiente</th></tr>
             ${t.rubrica.map((r, i) => `<tr><td><strong>${esc(r.criterio)}</strong></td>${[4, 3, 2, 1].map((n) =>
-              `<td class="${c.niveis[i] === n ? 'minha' : ''}">${esc(r['n' + n])}</td>`).join('')}</tr>`).join('')}
+              `<td class="${x.niveis[i] === n ? 'minha' : ''}">${esc(r['n' + n])}</td>`).join('')}</tr>`).join('')}
           </table></div>
           <p class="suave pequeno">O quadro destacado mostra o nível que você alcançou em cada critério.</p>
-          ${c.feedback ? htmlFeedbackTda(t, c) : ''}
+          ${x.feedback ? htmlFeedbackTda(t, x, base) : ''}`;
+      // Reescrita corrigida: as duas notas, qual vale, a correção da reescrita; a 1ª correção fica em "ver a 1ª correção".
+      const cr = t.reescrita && t.reescrita.correcao;
+      $('tda-correcao').innerHTML = c && cr ? `
+        <div class="cartao">
+          <h2>✍️ Correção da reescrita</h2>
+          <p style="margin-top:0">Nota da 1ª entrega: <strong>${c.percentual}%</strong> · Nota da reescrita: <strong>${cr.percentual}%</strong> ·
+            Vale: <strong>${Math.max(c.percentual, cr.percentual)}%</strong> <span class="suave pequeno">(a maior)</span></p>
+          ${corpoCorrecao(cr, t.reescrita.entrega)}
+        </div>
+        <details class="cartao"><summary style="cursor:pointer"><strong>Ver a 1ª correção (${c.percentual}%)</strong></summary>
+          <h2 style="margin-top:10px">Correção da 1ª entrega</h2>${corpoCorrecao(c, t.entrega)}</details>` : c ? `
+        <div class="cartao">
+          <h2>Correção do professor</h2>
+          ${corpoCorrecao(c, t.entrega)}
         </div>` : (t.teste && t.rubrica ? `
         <div class="cartao">
           <h2>Rubrica de avaliação</h2>
@@ -1060,6 +1093,28 @@
           </table></div>
         </div>` : '');
 
+      // ✍️ Reescrita (1ª chance): refazer o texto com o feedback, aberta pelo professor na aula.
+      const w = t.reescrita;
+      const editandoReescrita = !!(c && w && w.aberta);
+      tdaModo = editandoReescrita ? 'reescrita' : 'tda';
+      if (c && w) {
+        const rw = w.entrega, rr = w.rascunho;
+        $('tda-correcao').insertAdjacentHTML('beforeend', `<div class="cartao" style="border:2px solid #4c6ef5">
+          <h2>✍️ Reescrita</h2>
+          <p style="margin-top:0">${w.corrigida ? '✅ A sua reescrita foi corrigida pelo professor.'
+            : w.aberta ? `🟢 Aberta agora, até <strong>${esc(w.ate)}</strong>. Refaça o seu texto no editor abaixo, usando o feedback e as correções do professor.`
+            : rw ? 'Você já enviou a reescrita. Se o professor abrir de novo antes de corrigir, você ainda pode atualizar.'
+            : 'Você pode reescrever o seu texto usando o feedback do professor. O professor abre a reescrita durante a aula.'}</p>
+          <p class="suave pequeno">Fica valendo a maior nota entre a TDA e a reescrita. Dá para atualizar a reescrita até o professor corrigir.</p>
+          ${!w.aberta && rw ? `<p class="suave pequeno">📨 Enviada por ${esc(rw.enviadoPor)} · ${esc(rw.atualizado_em)}</p>
+            ${rw.titulo ? `<h3 style="margin:8px 0 0">${esc(rw.titulo)}</h3>` : ''}
+            ${rw.texto ? `<div class="apoio texto-tda" style="font-style:normal">${conteudoEntregaTda(rw)}</div>` : ''}` : ''}
+          ${!w.aberta && !w.corrigida && rr ? `<p class="suave pequeno">📝 Seu trabalho está salvo (ainda não enviado) · última vez: ${esc(rr.atualizado_em)}${rr.atualizado_por ? ', por ' + esc(rr.atualizado_por) : ''}. Você continua quando o professor abrir de novo, em qualquer Chromebook.</p>` : ''}
+          ${w.aberta ? '<button class="btn primario" type="button" id="rw-ir">✍️ Ir para o editor</button>' : ''}
+        </div>`);
+        if ($('rw-ir')) $('rw-ir').addEventListener('click', () => { $('tda-form').scrollIntoView({ behavior: 'smooth' }); editorTda.focus(); });
+      }
+
       const rec = t.recuperacao;
       if (rec) {
         const tr = rec.treinos || { habilidades: [], concluidos: false };
@@ -1067,9 +1122,9 @@
           : h.encerrado ? `⚠️ ${h.melhor} pontos (abaixo de 70)`
           : h.feitas ? `${h.melhor} pontos · falta a 2ª tentativa` : h.tentativas ? 'em andamento' : 'a fazer'}</li>`;
         $('tda-correcao').insertAdjacentHTML('beforeend', `<div class="cartao" style="border:2px solid #f59f00">
-          <h2>🔁 Recuperação</h2>
+          <h2>🔁 2ª chance: recuperação</h2>
           <p>${rec.nota != null ? '✅ Recuperação concluída.' : rec.liberada ? `🟢 Liberada agora, até <strong>${esc(rec.ate)}</strong>.` : rec.iniciada ? 'Você já começou. O professor libera de novo na próxima aula.' : 'O professor indicou você para a recuperação. Ela será liberada pelo professor durante a aula.'}</p>
-          <p class="suave pequeno">Primeiro você estuda e treina cada habilidade desta TDA (sem nota; a meta é 70 pontos, com até 2 tentativas). Depois faz 10 atividades que valem de 0 a 10. Fica valendo a maior nota entre a TDA e a recuperação.</p>
+          <p class="suave pequeno">Primeiro você estuda e treina cada habilidade desta TDA (sem nota; a meta é 70 pontos, com até 2 tentativas). Depois faz 10 atividades que valem de 0 a 10. Fica valendo a maior nota entre a TDA, a reescrita e a recuperação.</p>
           ${tr.habilidades.length ? `<p style="margin:6px 0 2px"><strong>📖 Treinos</strong></p><ul class="pequeno" style="margin-top:0">${tr.habilidades.map(linhaHab).join('')}</ul>` : ''}
           ${rec.liberada && !tr.concluidos ? `<button class="btn primario" id="rec-comecar" type="button">${rec.iniciada ? '▶ Continuar a recuperação' : '▶ Começar a recuperação'}</button>` : ''}
           ${tr.concluidos ? `<p style="margin:10px 0 4px"><strong>📝 Atividades (valem de 0 a 10)</strong></p>${htmlAtividadesRec(rec, c)}` : ''}
@@ -1100,9 +1155,9 @@
         });
       }
       const e = t.entrega;
-      const podeEditar = t.aberta && !c;
-      $('tda-entrega-atual').innerHTML = e && !podeEditar ? `
-        <div class="cartao"><h2>${t.modo === 'grupo' && e.grupo != null ? 'Entrega do grupo' : 'Minha entrega'}</h2>
+      const podeEditar = (t.aberta && !c) || editandoReescrita;
+      $('tda-entrega-atual').innerHTML = e && (!podeEditar || editandoReescrita) ? `
+        <div class="cartao"><h2>${editandoReescrita ? 'Primeira entrega (a que foi corrigida)' : t.modo === 'grupo' && e.grupo != null ? 'Entrega do grupo' : 'Minha entrega'}</h2>
           <p class="suave pequeno">Enviada por ${esc(e.enviadoPor)} · ${esc(e.atualizado_em)}</p>
           ${e.titulo ? `<h3 style="margin:8px 0 0">${esc(e.titulo)}</h3>` : ''}
           ${e.texto ? `<div class="apoio texto-tda" style="font-style:normal">${conteudoEntregaTda(e)}</div>` : ''}
@@ -1123,7 +1178,20 @@
       }
 
       $('tda-form').hidden = !podeEditar;
-      if (podeEditar) {
+      if (editandoReescrita) {
+        $('tda-form-titulo').textContent = '✍️ Reescrita';
+        $('tda-form-ajuda').textContent = (w.entrega ? 'Você já enviou: atualize se quiser. ' : '') +
+          'Refaça o seu texto usando o feedback e as correções do professor (acima). ' +
+          (t.modo === 'grupo' && e && e.grupo != null ? 'A reescrita vale para todo o grupo: qualquer integrante pode continuar. ' : '') +
+          'Dá para atualizar até o professor corrigir.' +
+          (t.monitorar !== false ? ' ⚠️ Sair desta tela (outras abas ou sites) fica registrado para o professor.' : '');
+        preencherEditorTda(t, e);
+        $('tda-arquivos').value = '';
+        $('tda-anexos-atuais').innerHTML = '';
+        renderAnexosRascunhoTda([]);
+        $('tda-enviar').textContent = w.entrega ? 'Atualizar a reescrita' : 'Enviar a reescrita';
+        $('tda-status').textContent = '';
+      } else if (podeEditar) {
         $('tda-form-titulo').textContent = e ? 'Atualizar entrega' : 'Minha entrega';
         $('tda-form-ajuda').textContent = (t.modo === 'grupo' && (e ? e.grupo != null : t.grupo)
           ? 'A entrega vale para todo o grupo. Qualquer integrante pode enviar ou atualizar. '
@@ -1139,8 +1207,9 @@
         $('tda-status').textContent = '';
       }
       mostrar('tda-view');
-      if (podeEditar && t.monitorar !== false) iniciarMonitor('t:' + t.id); else pararMonitor(false);
-      if (podeEditar && t.comTempo) iniciarRelogioTda(t); else pararRelogioTda();
+      if (podeEditar && t.monitorar !== false) iniciarMonitor((editandoReescrita ? 'w:' : 't:') + t.id); else pararMonitor(false);
+      if (editandoReescrita) iniciarRelogioTda({ id: t.id, restanteMs: w.restanteMs, ate: w.ate });
+      else if (podeEditar && t.comTempo) iniciarRelogioTda(t); else pararRelogioTda();
       // Só como Aluno Teste (faixa amarela): apagar tudo desta TDA para testar de novo.
       if (COMO && (t.entrega || t.correcao || t.rascunho)) {
         $('tda-entrega-atual').insertAdjacentHTML('beforeend', `<div class="cartao" style="border:2px dashed #f59f00">
@@ -1152,6 +1221,7 @@
           try {
             const novo = await chamar('alunoApagarTdaTeste', t.id);
             apagarRascunhoTda(t.id);
+            try { localStorage.removeItem('rascunhoTda:' + t.id + ':r'); localStorage.removeItem('rascunhoTda:' + t.id); } catch (e2) { /* ignora */ }
             renderTda(novo);
           } catch (e) { alert(e.message); ev.target.disabled = false; }
         });
@@ -1167,16 +1237,16 @@
     async function salvarNoServidorTda() {
       clearTimeout(salvamentoServidor);
       salvamentoServidor = null;
-      if (!tdaAtual || !tdaAtual.comTempo || $('tda-form').hidden) return;
+      if (!tdaAtual || !(tdaAtual.comTempo || tdaModo === 'reescrita') || $('tda-form').hidden) return;
       const dados = conteudoFormTda();
       const chave = JSON.stringify(dados);
       if (chave === ultimoSalvo) return;
       try {
-        const r = await chamar('alunoSalvarRascunhoTda', tdaAtual.id, dados);
+        const r = await chamar(tdaModo === 'reescrita' ? 'alunoSalvarRascunhoReescrita' : 'alunoSalvarRascunhoTda', tdaAtual.id, dados);
         ultimoSalvo = chave;
         $('tda-rascunho').textContent = '💾 Salvo às ' + r.salvo_em + ' (continua de qualquer Chromebook).';
       } catch (e) {
-        if (/não está aberta agora|não está mais recebendo/.test(e.message)) {
+        if (/não está aberta agora|não está mais recebendo|já foi corrigida/.test(e.message)) {
           // A TDA fechou para esta turma: não adianta tentar de novo a cada minuto; mostra o motivo uma vez.
           $('tda-rascunho').textContent = '⚠️ ' + e.message;
         } else {
@@ -1196,7 +1266,7 @@
           await salvarNoServidorTda();
           pararMonitor(false);
           try { renderTda(await chamar('alunoAbrirTda', t.id)); } catch (e) { render(estadoAtual); return; }
-          $('tda-entrega-atual').insertAdjacentHTML('afterbegin', '<div class="cartao" style="background:#fff3bf"><strong>⏱ O tempo da TDA acabou.</strong> Seu trabalho foi salvo (não enviado): você continua quando o professor abrir de novo.</div>');
+          $('tda-entrega-atual').insertAdjacentHTML('afterbegin', '<div class="cartao" style="background:#fff3bf"><strong>⏱ O tempo acabou.</strong> Seu trabalho foi salvo (não enviado): você continua quando o professor abrir de novo.</div>');
           return;
         }
         const min = Math.floor(falta / 60000), seg = Math.floor((falta % 60000) / 1000);
@@ -1267,6 +1337,8 @@
 
     // Colar texto de fora não é permitido (no título e no texto). O link do Canva pode ser colado.
     function avisoColarTda(ev) {
+      // Aluno Teste do professor: pode colar (para testar com textos prontos). Para os alunos, continua bloqueado.
+      if (COMO) return;
       ev.preventDefault();
       $('tda-rascunho').textContent = '🚫 Aqui não dá para colar texto: escreva com as suas palavras.';
     }
@@ -1280,9 +1352,9 @@
 
     // Rascunho automático: fica guardado neste navegador até a entrega ser enviada.
     let temporizadorRascunho;
-    const chaveRascunhoTda = (id) => 'rascunhoTda:' + id;
+    const chaveRascunhoTda = (id) => 'rascunhoTda:' + id + (tdaModo === 'reescrita' ? ':r' : '');
     function lerRascunhoTda(id) { try { return JSON.parse(localStorage.getItem(chaveRascunhoTda(id))) || null; } catch (e) { return null; } }
-    function apagarRascunhoTda(id) { try { localStorage.removeItem(chaveRascunhoTda(id)); } catch (e) { /* ignora */ } }
+    function apagarRascunhoTda(id) { clearTimeout(temporizadorRascunho); try { localStorage.removeItem(chaveRascunhoTda(id)); } catch (e) { /* ignora */ } }
     function salvarRascunhoTda() {
       clearTimeout(temporizadorRascunho);
       temporizadorRascunho = setTimeout(() => {
@@ -1296,7 +1368,7 @@
     // TDA com tempo: também salva no servidor, no máximo a cada 1 minuto (neste Chromebook salva a cada tecla).
     // Antes era 8 s depois de parar de digitar: milhares de chamadas que enchiam a fila do servidor em sala.
     function agendarServidorTda() {
-      if (!tdaAtual || !tdaAtual.comTempo || salvamentoServidor) return;
+      if (!tdaAtual || !(tdaAtual.comTempo || tdaModo === 'reescrita') || salvamentoServidor) return;
       salvamentoServidor = setTimeout(() => { salvamentoServidor = null; salvarNoServidorTda(); }, 60000);
     }
     editorTda.addEventListener('input', () => { atualizarContagemTda(); salvarRascunhoTda(); agendarServidorTda(); });
@@ -1305,6 +1377,7 @@
 
     /** Preenche o formulário com o rascunho (se houver) ou com a entrega já enviada. */
     function preencherEditorTda(t, e) {
+      if (tdaModo === 'reescrita') { preencherEditorReescrita(t, e); return; }
       // TDA com tempo: vale o rascunho do servidor (de qualquer Chromebook); senão, o deste navegador.
       const servidor = t.comTempo && t.rascunho ? { titulo: t.rascunho.titulo, html: t.rascunho.texto, link: t.rascunho.link } : null;
       const r = servidor || lerRascunhoTda(t.id);
@@ -1318,6 +1391,26 @@
       atualizarContagemTda();
     }
 
+
+    /** Reescrita: o trabalho salvo no servidor, o deste computador, a reescrita já enviada ou o texto original. */
+    function preencherEditorReescrita(t, e) {
+      const w = t.reescrita;
+      const servidor = w.rascunho ? { titulo: w.rascunho.titulo, html: w.rascunho.texto } : null;
+      const local = servidor ? null : lerRascunhoTda(t.id);
+      const base = servidor || local
+        || (w.entrega ? { titulo: w.entrega.titulo, html: conteudoEntregaTda(w.entrega) } : null)
+        || (e ? { titulo: e.titulo || '', html: e.texto ? conteudoEntregaTda(e) : '' } : { titulo: '', html: '' });
+      $('tda-titulo-trab').value = base.titulo || '';
+      editorTda.innerHTML = limparHtmlTda(base.html || '');
+      $('tda-link').value = '';
+      $('tda-link-campo').hidden = true;
+      $('tda-anexos-campo').hidden = true;
+      $('tda-rascunho').textContent = servidor ? `📝 Trabalho salvo recuperado (${w.rascunho.atualizado_em}${w.rascunho.atualizado_por ? ', por ' + w.rascunho.atualizado_por : ''}). Ainda não enviado.`
+        : local ? '📝 Rascunho recuperado deste computador (ainda não enviado).'
+        : w.entrega ? '📝 Esta é a reescrita que você enviou: atualize se quiser.'
+        : e && e.texto ? '📝 O editor começa com o seu texto original: corrija usando o feedback.' : '';
+      atualizarContagemTda();
+    }
 
     /** Lê o arquivo em base64. Fotos grandes são reduzidas (máx. 1600 px) para envio mais rápido. */
     function lerArquivo(arquivo) {
@@ -1349,6 +1442,7 @@
 
     $('tda-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (tdaModo === 'reescrita') { enviarReescrita(); return; }
       const arquivos = tdaAtual.canva ? [...$('tda-arquivos').files] : [];
       const manter = [...document.querySelectorAll('#tda-anexos-atuais [data-manter]')].filter((c) => c.checked).map((c) => c.dataset.manter)
         .concat(tdaAtual.comTempo ? tdaAnexosRascunho.map((a) => a.id) : []);
@@ -1359,7 +1453,7 @@
         alert('Escreva sua resposta, cole um link ou anexe um arquivo.');
         return;
       }
-      if (!confirm('Enviar a TDA? Você poderá atualizar a entrega até o professor corrigir.')) return;
+      if (!(await perguntarApp('Enviar a TDA? Você poderá atualizar a entrega até o professor corrigir.'))) return;
       $('tda-enviar').disabled = true;
       $('tda-status').textContent = arquivos.length ? 'Enviando anexos… aguarde.' : 'Enviando…';
       try {
@@ -1372,13 +1466,54 @@
         apagarRascunhoTda(t.id);
         pararRelogioTda();
         renderTda(t);
-        alert(t.simulado ? 'Modo teste: a entrega foi conferida, mas não foi gravada.' : 'Entrega enviada! ✅');
+        mostrarEnviado(t.simulado ? 'Modo teste: a entrega foi conferida, mas não foi gravada.' : 'Entrega enviada');
       } catch (e) {
         $('tda-status').textContent = '';
         alert(e.message);
       } finally { $('tda-enviar').disabled = false; }
     });
 
+
+    /** Pergunta do próprio app (o confirm do navegador mostra o endereço do Google no topo). Devolve true se Enviar. */
+    function perguntarApp(texto) {
+      return new Promise((ok) => {
+        const dlg = $('pergunta-dlg');
+        $('pergunta-texto').textContent = texto;
+        const fim = (v) => { dlg.close(); $('pergunta-sim').onclick = null; $('pergunta-nao').onclick = null; dlg.oncancel = null; ok(v); };
+        $('pergunta-sim').onclick = () => fim(true);
+        $('pergunta-nao').onclick = () => fim(false);
+        dlg.oncancel = (ev) => { ev.preventDefault(); fim(false); };
+        dlg.showModal();
+        $('pergunta-sim').focus();
+      });
+    }
+
+    function mostrarEnviado(texto) {
+      $('enviado-texto').textContent = texto;
+      $('enviado-dlg').showModal();
+      $('enviado-ok').focus();
+    }
+    $('enviado-ok').addEventListener('click', () => $('enviado-dlg').close());
+
+    async function enviarReescrita() {
+      if (!editorTda.innerText.trim()) { alert('Escreva o seu texto antes de enviar a reescrita.'); return; }
+      if (!(await perguntarApp('Enviar a reescrita? Você poderá atualizar até o professor corrigir.'))) return;
+      $('tda-enviar').disabled = true;
+      $('tda-status').textContent = 'Enviando…';
+      try {
+        const t = await chamar('alunoEnviarReescrita', tdaAtual.id, {
+          titulo: $('tda-titulo-trab').value, texto: editorTda.innerHTML, formato: 'html', saidas: saidasAtuais(),
+        });
+        zerarSaidas(); // o servidor soma as saídas de cada envio
+        apagarRascunhoTda(t.id);
+        pararRelogioTda();
+        renderTda(t);
+        mostrarEnviado('Entrega enviada');
+      } catch (e) {
+        $('tda-status').textContent = '';
+        alert(e.message);
+      } finally { $('tda-enviar').disabled = false; }
+    }
 
     // ---------- Modo Aluno teste (?modo=teste): demonstração para qualquer conta da escola ----------
     function renderTeste(estado) {

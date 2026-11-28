@@ -22,6 +22,10 @@
   #tda-nota-previa { font-size: 1.1rem; font-weight: 700; }
   /* Revisão com o feedback detalhado: texto do aluno ao lado */
   .mt-corpo:not(.com-fb) > * + * { margin-top: 14px; }
+  #modal-tda.com-rw { width: min(1150px, calc(100vw - 32px)) !important; }
+  .mt-lado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+  .mt-lado > .cartao { margin: 0; }
+  @media (max-width: 760px) { .mt-lado { display: block; } .mt-lado > .cartao + .cartao { margin-top: 10px; } }
   #modal-tda.com-fb { width: min(1280px, calc(100vw - 32px)) !important; }
   .mt-corpo.com-fb { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
   .mt-corpo.com-fb #mt-entrega { position: sticky; top: 0; max-height: 70vh; overflow-y: auto; }
@@ -42,6 +46,7 @@
     <button class="btn" data-voltar>← Voltar</button>
     <h2 style="margin:0" id="tda-titulo"></h2>
     <span class="espaco"></span>
+    <button class="btn" id="tda-reescrita" title="Abrir a reescrita (por turma, com tempo) para quem ficou abaixo de 10">✍️ Reescrita</button>
     <button class="btn" id="tda-imprimir">Imprimir TDA</button>
     <button class="btn" id="tda-imprimir-rubrica">Imprimir rubrica</button>
   </div>
@@ -51,6 +56,25 @@
   <div id="tda-ia" class="cartao" style="margin-top:14px" hidden></div>
   <div id="tda-rec" class="cartao" style="margin-top:14px"></div>
 </div>
+
+<dialog id="modal-reescrita" style="width:min(600px, calc(100vw - 32px))">
+  <div class="linha" style="margin-bottom:6px">
+    <h2 style="margin:0">✍️ Reescrita</h2>
+    <span class="espaco"></span>
+    <button class="btn" type="button" data-fechar>Fechar</button>
+  </div>
+  <p class="suave pequeno" style="margin:0 0 8px">Quem teve a TDA corrigida com nota menor que 10 pode refazer o texto usando o seu feedback.
+    Abra por turma, com tempo: o trabalho fica salvo e o aluno continua na próxima abertura, em qualquer Chromebook.
+    Ele pode atualizar a reescrita até você corrigir. Vale a maior nota entre a TDA e a reescrita.</p>
+  <div id="rw-turmas"></div>
+  <div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+    <label for="rw-min" style="font-weight:600">Minutos</label>
+    <input id="rw-min" type="number" min="5" max="600" value="60" style="width:100px">
+    <span class="espaco"></span>
+    <button class="btn perigo" type="button" id="rw-encerrar">Encerrar agora</button>
+    <button class="btn primario" type="button" id="rw-abrir">Abrir reescrita</button>
+  </div>
+</dialog>
 
 <dialog id="modal-rec-resp" style="width:min(760px, calc(100vw - 32px))">
   <div class="linha" style="margin-bottom:6px">
@@ -264,16 +288,16 @@
     const entregas = d.entregas.filter((e) => e.turma === turma);
     const unidades = [];
     const usados = new Set();
-    const adicionar = (titulo, emails, entrega) => {
+    const adicionar = (titulo, emails, entrega, grupo) => {
       const membros = emails.filter((e) => porEmail[e] && !usados.has(e));
       if (!membros.length) return;
       membros.forEach((e) => usados.add(e));
-      unidades.push({ titulo, membros: membros.map((e) => porEmail[e]), entrega });
+      unidades.push({ titulo, membros: membros.map((e) => porEmail[e]), entrega, grupo: entrega ? entrega.grupo : grupo == null ? null : grupo });
     };
     entregas.forEach((e) => adicionar(e.grupo != null ? 'Grupo ' + e.grupo : porEmail[e.membros[0].email]?.nome || 'Entrega',
       e.membros.map((m) => m.email), e));
     if (d.questionario.tda.modo === 'grupo') {
-      (d.grupos[turma] || []).forEach((g) => adicionar('Grupo ' + g.numero, g.membros, null));
+      (d.grupos[turma] || []).forEach((g) => adicionar('Grupo ' + g.numero, g.membros, null, g.numero));
     }
     alunos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).forEach((a) => adicionar(a.nome, [a.email], null));
     return unidades.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR', { numeric: true }));
@@ -291,15 +315,18 @@
     const semGrupos = q.tda.modo === 'grupo' && !(d.grupos[tdaEstado.turma] || []).length;
     $('tda-info').textContent = (q.status !== 'aberto' ? 'Esta TDA não está liberada para entregas online. ' : '') +
       (semGrupos ? 'Esta turma ainda não tem grupos: a TDA aparece por aluno. ' : '') +
-      'Trabalhos feitos no papel também podem ser corrigidos aqui, mesmo sem entrega online.';
+      'Trabalhos feitos no papel também podem ser corrigidos aqui, mesmo sem entrega online.' +
+      ((d.aberturasReescrita || {})[tdaEstado.turma] && d.aberturasReescrita[tdaEstado.turma].aberta ? ` ✍️ Reescrita aberta para a ${tdaEstado.turma} até ${d.aberturasReescrita[tdaEstado.turma].ate}.` : '');
 
     const unidades = unidadesDaTurma(tdaEstado.turma);
     $('tda-lista').innerHTML = unidades.length ? unidades.map((u, i) => {
       const e = u.entrega;
       const corrigidos = u.membros.filter((m) => m.correcao).length;
-      const selo = corrigidos === u.membros.length ? '<span class="selo aberto">Corrigida</span>'
+      const rw = reescritaDaUnidade(u);
+      const seloRw = rw ? (rw.corrigido_em ? ' <span class="selo aberto">✍️ Reescrita corrigida</span>' : ' <span class="selo Intermediário">✍️ Reescrita</span>') : '';
+      const selo = seloRw + (corrigidos === u.membros.length ? '<span class="selo aberto">Corrigida</span>'
         : corrigidos ? `<span class="selo rascunho">${corrigidos}/${u.membros.length} corrigidos</span>`
-        : e ? '<span class="selo Intermediário">Entregue</span>' : '<span class="selo encerrado">Sem entrega online</span>';
+        : e ? '<span class="selo Intermediário">Entregue</span>' : '<span class="selo encerrado">Sem entrega online</span>');
       return `<div class="cartao tda-card">
         <h3>${esc(u.titulo)} <span class="espaco"></span>${selo}</h3>
         ${e ? `<div class="tda-entrega">
@@ -309,11 +336,16 @@
             ${e.link ? `<div>🔗 <a href="${esc(e.link)}" target="_blank" rel="noopener">abrir link</a></div>` : ''}
             ${e.anexos.length ? `<div>📎 ${e.anexos.length} anexo(s)</div>` : ''}
           </div>` : ''}
+        ${rw ? `<div class="tda-entrega" style="border-left:3px solid #4c6ef5">
+            <div class="suave pequeno">✍️ Reescrita · ${esc(rw.enviadoPor)} · ${esc(rw.atualizado_em)}</div>
+            ${rw.titulo ? `<div><strong>${esc(rw.titulo)}</strong></div>` : ''}
+            ${rw.temTexto ? `<div class="trecho">${esc(rw.trecho)}</div>` : ''}
+          </div>` : ''}
         ${u.membros.map((m) => `<div class="tda-membro"><span class="nome">${esc(m.nome)}</span>
           ${textoSaidas(e && e.saidas && e.saidas[m.email], false)}
-          ${m.correcao ? `<strong>${m.correcao.percentual}%</strong>` : '<span class="suave pequeno">—</span>'}
+          ${m.correcao ? `<strong>${m.correcao.percentual}%</strong>${m.correcao.reescrita != null ? ` <span class="pequeno">→ ✍️ <strong>${m.correcao.reescrita}%</strong></span>` : ''}` : '<span class="suave pequeno">—</span>'}
           ${u.membros.length > 1 ? `<button class="btn mini" data-ajustar="${i}" data-email="${esc(m.email)}">Ajustar</button>` : ''}</div>`).join('')}
-        <div class="rodape-modal" style="margin-top:10px"><button class="btn primario mini" data-corrigir="${i}">${corrigidos ? 'Rever correção' : 'Corrigir'}</button></div>
+        <div class="rodape-modal" style="margin-top:10px"><button class="btn primario mini" data-corrigir="${i}">${rw && !rw.corrigido_em ? '✍️ Corrigir a reescrita' : corrigidos ? 'Rever correção' : 'Corrigir'}</button></div>
       </div>`;
     }).join('') : '<div class="cartao vazio">Nenhum aluno cadastrado nesta turma.</div>';
     tdaEstado.unidades = unidades;
@@ -322,21 +354,27 @@
   }
 
   // ---------- 🤖 Correção com IA (opcional): pedido em lotes para o claude.ai e rascunhos ----------
-  const iaTda = { lotes: [], textos: [], aberto: false };
+  const iaTda = { lotes: [], textos: [], aberto: false, alvo: 'tda' };
 
   function renderCorrecaoIa() {
     const d = tdaEstado.dados;
     const ia = d.correcaoIa;
     $('tda-ia').hidden = !ia;
     if (!ia) return;
-    const alunos = d.alunos.filter((a) => a.turma === tdaEstado.turma && !a.correcao).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    const comTexto = alunos.filter((a) => ia.comTexto[a.email]);
-    const rascunhos = alunos.filter((a) => ia.rascunhos[a.email]).length;
+    // Corrigir a 1ª entrega (quem ainda não tem correção) ou as reescritas ainda sem correção.
+    const rwIa = ia.reescrita || { comTexto: {}, rascunhos: {} };
+    const modoRw = iaTda.alvo === 'reescrita';
+    const fonte = modoRw ? rwIa : ia;
+    const daTurma = d.alunos.filter((a) => a.turma === tdaEstado.turma);
+    const nRw = daTurma.filter((a) => rwIa.comTexto[a.email] !== undefined).length;
+    const alunos = daTurma.filter((a) => (modoRw ? rwIa.comTexto[a.email] !== undefined : !a.correcao)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const comTexto = alunos.filter((a) => fonte.comTexto[a.email]);
+    const rascunhos = alunos.filter((a) => fonte.rascunhos[a.email]).length;
     const linha = (a) => {
-      const pode = ia.comTexto[a.email];
-      const sit = ia.rascunhos[a.email] ? `<span class="selo Intermediário">🤖 rascunho pronto</span> <button class="btn mini" data-ia-ver="${esc(a.email)}">👁 ver</button>`
+      const pode = fonte.comTexto[a.email];
+      const sit = fonte.rascunhos[a.email] ? `<span class="selo Intermediário">🤖 rascunho pronto</span> <button class="btn mini" data-ia-ver="${esc(a.email)}">👁 ver</button>`
         : pode ? '<span class="suave">sem rascunho</span>'
-        : ia.comTexto[a.email] === false ? '<span class="suave">texto muito curto: corrija à mão</span>' : '<span class="suave">sem texto no editor: corrija à mão</span>';
+        : fonte.comTexto[a.email] === false ? '<span class="suave">texto muito curto: corrija à mão</span>' : '<span class="suave">sem texto no editor: corrija à mão</span>';
       return `<tr><td><input type="checkbox" data-ia-aluno="${esc(a.email)}" style="width:auto" ${pode ? '' : 'disabled'}></td><td>${esc(a.nome)}</td><td>${sit}</td></tr>
         <tr data-ia-previa="${esc(a.email)}" hidden><td></td><td colspan="2"></td></tr>`;
     };
@@ -345,10 +383,15 @@
         <button class="btn mini" data-ia-acao="abrir">${iaTda.aberto ? 'Fechar' : 'Abrir'}</button></div>
       <p class="suave pequeno" style="margin:4px 0 0">Opcional. O app monta um pedido com a rubrica e os textos (com o primeiro nome) para você colar no claude.ai.
         A resposta vira <strong>rascunho</strong>: nada chega ao aluno antes de você revisar e publicar.
-        ${comTexto.length} sem correção com texto · ${rascunhos} com rascunho.</p>
+        ${comTexto.length} ${modoRw ? 'reescrita(s) sem correção' : 'sem correção com texto'} · ${rascunhos} com rascunho.</p>
       <div ${iaTda.aberto ? '' : 'hidden'}>
+        <div class="linha" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn mini ${modoRw ? '' : 'primario'}" data-ia-acao="alvo-tda">📄 1ª entrega</button>
+          <button class="btn mini ${modoRw ? 'primario' : ''}" data-ia-acao="alvo-rw">✍️ Reescritas (${nRw})</button>
+          ${modoRw ? '<span class="suave pequeno">O pedido leva a 1ª versão, a sua correção e a reescrita: a IA diz o que melhorou.</span>' : ''}
+        </div>
         ${alunos.length ? `<div class="tabela-rolagem" style="margin-top:10px"><table class="pequeno">
-          <thead><tr><th><input type="checkbox" id="ia-todos" style="width:auto" title="Marcar todos com texto"></th><th>Aluno (sem correção)</th><th>Correção com IA</th></tr></thead>
+          <thead><tr><th><input type="checkbox" id="ia-todos" style="width:auto" title="Marcar todos com texto"></th><th>${modoRw ? 'Aluno (reescrita sem correção)' : 'Aluno (sem correção)'}</th><th>Correção com IA</th></tr></thead>
           <tbody>${alunos.map(linha).join('')}</tbody></table></div>
         <div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:10px">
           <button class="btn mini primario" data-ia-acao="lotes">Preparar lotes (até ${ia.lote} alunos cada)</button>
@@ -359,7 +402,7 @@
         <div style="margin-top:8px"><textarea id="ia-resposta" rows="3" placeholder="Cole aqui a resposta inteira do claude.ai (de um lote) e clique em Importar."></textarea>
           <button class="btn mini primario" data-ia-acao="importar" style="margin-top:6px">Importar rascunhos</button></div>
         <div id="ia-avisos" class="pequeno"></div>`
-        : '<p class="vazio">Todos os alunos desta turma já foram corrigidos.</p>'}
+        : `<p class="vazio">${modoRw ? 'Nenhuma reescrita sem correção nesta turma.' : 'Todos os alunos desta turma já foram corrigidos.'}</p>`}
       </div>`;
     iaTda.lotes = [];
   }
@@ -398,6 +441,16 @@
       if (r.recuperacoes[e]) d.recuperacoes[e] = r.recuperacoes[e]; else delete d.recuperacoes[e];
     });
     if (d.correcaoIa && d.correcaoIa.rascunhos) r.semRascunhoIa.forEach((e) => { delete d.correcaoIa.rascunhos[e]; });
+    // Correção da reescrita: troca a reescrita (mantendo o texto já carregado) e tira os rascunhos publicados.
+    (r.reescritas || []).forEach((n) => {
+      const i = (d.reescritas || []).findIndex((x) => x.chave === n.chave && x.turma === n.turma);
+      if (i < 0) return;
+      const velho = d.reescritas[i];
+      if (velho.texto != null && n.texto == null) { n.texto = velho.texto; n.formato = velho.formato; }
+      d.reescritas[i] = n;
+    });
+    const rwIa = d.correcaoIa && d.correcaoIa.reescrita;
+    if (rwIa) (r.semRascunhoIaReescrita || []).forEach((e) => { delete rwIa.rascunhos[e]; delete rwIa.comTexto[e]; });
   }
 
   // A aba Alunos (médias) é atualizada por trás, sem fazer o professor esperar.
@@ -415,11 +468,11 @@
 
   // Busca os pedidos dos lotes em segundo plano, logo depois de "Preparar lotes", para a cópia ser imediata.
   async function prepararTextosLotes(id) {
-    const lotes = iaTda.lotes;
+    const lotes = iaTda.lotes, alvo = iaTda.alvo;
     for (let i = 0; i < lotes.length; i++) {
       if (iaTda.lotes !== lotes) return;
       if (iaTda.textos[i]) continue;
-      try { iaTda.textos[i] = await chamar('profPedidoCorrecaoIa', id, lotes[i]); } catch (e) { return; }
+      try { iaTda.textos[i] = await chamar('profPedidoCorrecaoIa', id, lotes[i], alvo); } catch (e) { return; }
     }
   }
 
@@ -429,8 +482,15 @@
   function renderRecuperacao() {
     const d = tdaEstado.dados;
     const recs = d.recuperacoes || {};
-    const alunos = d.alunos.filter((a) => a.turma === tdaEstado.turma && a.correcao && a.correcao.percentual < 100)
+    // 2ª chance: quem continua abaixo de 10 depois da TDA e da reescrita (e quem já foi indicado).
+    const melhor = (a) => Math.max(a.correcao.percentual, a.correcao.reescrita == null ? -1 : a.correcao.reescrita);
+    const alunos = d.alunos.filter((a) => a.turma === tdaEstado.turma && a.correcao && (melhor(a) < 100 || recs[a.email]))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const reescritaDe = (email) => (d.reescritas || []).find((r) => r.membros.some((m) => m.email === email));
+    const colunaRw = (a) => {
+      if (a.correcao.reescrita != null) return nota10(a.correcao.reescrita);
+      return reescritaDe(a.email) ? '<span style="color:#e67700">⏳ enviada, sem correção</span>' : '<span class="suave">—</span>';
+    };
     const habs = d.habilidades || [];
     const treinos = (r) => {
       const hs = (r.treinos && r.treinos.habilidades) || [];
@@ -454,11 +514,14 @@
       : (r.nota != null ? '✅ Concluída'
       : r.liberada ? `<strong style="color:#2b8a3e">🟢 Liberada até ${esc(r.ate)}</strong>`
       : r.iniciada ? 'Começou (aguardando nova liberação)' : 'Indicado') + treinos(r) + atividades(r, email);
-    const final = (a, r) => r && r.nota != null ? `<strong>${nota10(Math.max(a.correcao.percentual, r.nota * 10))}</strong>` : '<span class="suave">—</span>';
+    const final = (a, r) => (r && r.nota != null) || a.correcao.reescrita != null
+      ? `<strong>${nota10(Math.max(melhor(a), r && r.nota != null ? r.nota * 10 : -1))}</strong>` : '<span class="suave">—</span>';
     const pac = d.pacoteRec;
     $('tda-rec').innerHTML = `
-      <h3 style="margin-top:0">🔁 Recuperação · ${esc(tdaEstado.turma)}</h3>
-      <p class="suave pequeno" style="margin:0 0 8px">Para quem tirou menos de 10 nesta TDA. Marque quem vai fazer e, na aula, libere para os presentes: fecha sozinha em 1 hora ou quando você clicar em "Encerrar". Prevalece a maior nota entre a TDA e a recuperação.</p>
+      <h3 style="margin-top:0">🔁 2ª chance: recuperação · ${esc(tdaEstado.turma)}</h3>
+      <p class="suave pequeno" style="margin:0 0 8px">Para quem continua abaixo de 10 depois da TDA e da reescrita (✍️, a 1ª chance). Pode indicar também quem não reescreveu;
+        quem enviou a reescrita e ainda não foi corrigido precisa ter a reescrita corrigida antes. Marque quem vai fazer e, na aula, libere para os presentes:
+        fecha sozinha em 1 hora ou quando você clicar em "Encerrar". Prevalece a maior nota entre a TDA, a reescrita e a recuperação.</p>
       <p class="pequeno" style="margin:0 0 10px">${habs.length ? '📚 Habilidades: ' + habs.map(esc).join(' · ')
         : '⚠️ Marque no editor da TDA as habilidades que ela cobra antes de indicar alunos.'}</p>
       <div class="pequeno" style="margin:0 0 12px;padding:10px 12px;border:1px dashed #adb5bd;border-radius:8px">
@@ -476,10 +539,10 @@
         <div id="rec-pacote-lista"></div>
       </div>
       ${alunos.length ? `<div class="tabela-rolagem"><table class="pequeno">
-        <thead><tr><th><input type="checkbox" id="rec-todos" style="width:auto" title="Marcar todos"></th><th>Aluno</th><th>Nota da TDA</th><th>Recuperação</th><th>Nota final</th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="rec-todos" style="width:auto" title="Marcar todos"></th><th>Aluno</th><th>Nota da TDA</th><th>✍️ Reescrita</th><th>2ª chance</th><th>Nota final</th></tr></thead>
         <tbody>${alunos.map((a) => `<tr>
           <td><input type="checkbox" data-rec="${esc(a.email)}" style="width:auto"></td>
-          <td>${esc(a.nome)}</td><td>${nota10(a.correcao.percentual)}</td><td>${situacao(recs[a.email], a.email)}${recs[a.email] && /teste/i.test(a.nome)
+          <td>${esc(a.nome)}</td><td>${nota10(a.correcao.percentual)}</td><td>${colunaRw(a)}</td><td>${situacao(recs[a.email], a.email)}${recs[a.email] && /teste/i.test(a.nome)
             ? `<br><button class="btn mini perigo" data-rec-zerar="${esc(a.email)}" title="Só para alunos de teste: apaga a recuperação para testar de novo">🔄 Zerar recuperação</button>` : ''}</td><td>${final(a, recs[a.email])}</td></tr>`).join('')}</tbody>
       </table></div>
       <div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -489,7 +552,7 @@
         <button class="btn mini perigo" data-rec-acao="tirar">Tirar indicação</button>
         <span class="espaco"></span>
         <button class="btn mini" data-rec-acao="atualizar">↻ Atualizar</button>
-      </div>` : '<p class="suave pequeno">Nenhum aluno desta turma com nota abaixo de 10 (só aparecem os já corrigidos).</p>'}`;
+      </div>` : '<p class="suave pequeno">Nenhum aluno desta turma abaixo de 10 depois da TDA e da reescrita (só aparecem os já corrigidos).</p>'}`;
   }
 
   /** As questões da recuperação com a resposta do aluno (✔/✘), a certa, a explicação e a habilidade. */
@@ -506,28 +569,99 @@
   // ---------- Correção ----------
   // A lista de Resultados traz só um trecho de cada entrega; o texto inteiro vem ao abrir a correção (e fica guardado).
   function abrirCorrecaoComTexto(unidade, soEmail, botao) {
-    const e = unidade.entrega;
-    if (!e || !e.temTexto || e.texto != null) { abrirCorrecao(unidade, soEmail); return; }
+    const e = unidade.entrega, rw = reescritaDaUnidade(unidade);
+    const faltaE = !!(e && e.temTexto && e.texto == null), faltaR = !!(rw && rw.temTexto && rw.texto == null);
+    if (!faltaE && !faltaR) { abrirCorrecao(unidade, soEmail); return; }
     comBotao(botao, async () => {
-      const r = await chamar('profEntregaTda', tdaEstado.dados.questionario.id, e.turma, e.chave);
-      e.texto = r.texto;
-      e.formato = r.formato;
+      const id = tdaEstado.dados.questionario.id;
+      const [te, tr] = await Promise.all([faltaE ? chamar('profEntregaTda', id, e.turma, e.chave) : null,
+        faltaR ? chamar('profEntregaTda', id, rw.turma, rw.chave, 'reescrita') : null]);
+      if (te) { e.texto = te.texto; e.formato = te.formato; }
+      if (tr) { rw.texto = tr.texto; rw.formato = tr.formato; }
       abrirCorrecao(unidade, soEmail);
     });
   }
 
-  function abrirCorrecao(unidade, soEmail) {
-    const q = tdaEstado.dados.questionario;
-    const alvos = soEmail ? unidade.membros.filter((m) => m.email === soEmail) : unidade.membros;
-    const base = alvos.find((m) => m.correcao) || unidade.membros.find((m) => m.correcao);
-    tdaEstado.unidade = { ...unidade, alvos };
-    tdaEstado.niveis = base ? base.correcao.niveis.slice() : q.tda.rubrica.map(() => 0);
-    $('mt-titulo').textContent = soEmail ? `Ajustar nota – ${alvos[0].nome}` : `Corrigir – ${unidade.titulo}`;
-    $('mt-comentario').value = base ? base.correcao.comentario : '';
+  /** A reescrita enviada por esta unidade (aluno ou grupo), se houver. */
+  function reescritaDaUnidade(u) {
+    const emails = u.membros.map((m) => m.email);
+    return (tdaEstado.dados.reescritas || []).find((r) => r.membros.some((m) => emails.includes(m.email))) || null;
+  }
 
-    const e = unidade.entrega;
-    $('mt-entrega').innerHTML = e ? `<div class="cartao">
-        <h3>Entrega <span class="suave pequeno">· enviada por ${esc(e.enviadoPor)} em ${esc(e.atualizado_em)}</span></h3>
+  // ---------- ✍️ Reescrita: abrir/encerrar por turma ----------
+  function renderModalReescrita() {
+    const d = tdaEstado.dados;
+    const ab = d.aberturasReescrita || {};
+    $('rw-turmas').innerHTML = Object.keys(ab).map((t) => {
+      const abaixo = d.alunos.filter((a) => a.turma === t && a.correcao && a.correcao.percentual < 100).length;
+      const enviadas = (d.reescritas || []).filter((r) => r.turma === t).length;
+      return `<label class="linha" style="gap:8px;font-weight:400;padding:6px 0;border-top:1px solid var(--borda)">
+        <input type="checkbox" data-rw-turma="${esc(t)}" style="width:auto" ${t === tdaEstado.turma ? 'checked' : ''}>
+        <strong>${esc(t)}</strong><span class="suave pequeno">${abaixo} abaixo de 10 · ${enviadas} reescrita(s) enviada(s)</span>
+        <span class="espaco"></span>${ab[t].aberta ? `<span class="selo aberto">aberta até ${esc(ab[t].ate)}</span>` : '<span class="selo encerrado">fechada</span>'}</label>`;
+    }).join('') || '<p class="vazio">Nenhuma turma nesta série.</p>';
+  }
+  function turmasMarcadasReescrita() { return [...document.querySelectorAll('#rw-turmas [data-rw-turma]:checked')].map((c) => c.dataset.rwTurma); }
+  function configurarReescritaProf() {
+  $('tda-reescrita').addEventListener('click', () => { renderModalReescrita(); $('modal-reescrita').showModal(); });
+  $('rw-abrir').addEventListener('click', (ev) => {
+    const turmas = turmasMarcadasReescrita();
+    if (!turmas.length) { avisar('Marque pelo menos uma turma.', true); return; }
+    comBotao(ev.target, async () => {
+      const r = await chamar('profAbrirReescritaTurmas', tdaEstado.dados.questionario.id, turmas, Number($('rw-min').value));
+      tdaEstado.dados.aberturasReescrita = r.aberturasReescrita;
+      renderModalReescrita();
+      renderTda();
+      avisar('Reescrita aberta para ' + turmas.join(', ') + ' por ' + Number($('rw-min').value) + ' min.');
+    });
+  });
+  $('rw-encerrar').addEventListener('click', (ev) => {
+    const turmas = turmasMarcadasReescrita();
+    if (!turmas.length) { avisar('Marque pelo menos uma turma.', true); return; }
+    comBotao(ev.target, async () => {
+      const r = await chamar('profEncerrarReescritaTurmas', tdaEstado.dados.questionario.id, turmas);
+      tdaEstado.dados.aberturasReescrita = r.aberturasReescrita;
+      renderModalReescrita();
+      renderTda();
+      avisar('Reescrita encerrada para ' + turmas.join(', ') + '. O que os alunos escreveram fica salvo.');
+    });
+  });
+  }
+
+  // ---------- Texto entregue no papel (o professor digita ou cola; vira a 1ª entrega) ----------
+  function formPapel() {
+    const e = tdaEstado.unidade.entrega;
+    const papel = e && e.origem === 'papel';
+    $('mt-papel-form').innerHTML = `<div class="campo" style="margin-top:8px"><label for="mp-titulo">Título (opcional)</label>
+        <input id="mp-titulo" maxlength="200" value="${papel ? esc(e.titulo || '') : ''}"></div>
+      <div class="campo"><label for="mp-texto">Texto entregue no papel (pode digitar ou colar)</label>
+        <textarea id="mp-texto" rows="10">${papel ? esc(e.texto || '') : ''}</textarea></div>
+      <div class="linha" style="gap:8px"><span class="espaco"></span>
+        <button class="btn" type="button" id="mp-cancelar">Cancelar</button>
+        <button class="btn primario" type="button" id="mp-salvar">Salvar como 1ª entrega</button></div>`;
+    $('mt-papel-form').hidden = false;
+    $('mp-texto').focus();
+  }
+  async function salvarPapel(botao) {
+    const u = tdaEstado.unidade, d = tdaEstado.dados;
+    const texto = $('mp-texto').value.trim();
+    if (!texto) { avisar('Digite (ou cole) o texto entregue no papel.', true); return; }
+    comBotao(botao, async () => {
+      const nova = await chamar('profDigitarEntregaPapel', d.questionario.id, tdaEstado.turma, u.membros.map((m) => m.email),
+        u.grupo == null ? null : u.grupo, $('mp-titulo').value, texto);
+      const i = d.entregas.indexOf(u.entrega);
+      if (i >= 0) d.entregas[i] = nova; else d.entregas.push(nova);
+      renderTda();
+      const nu = tdaEstado.unidades.find((x) => x.membros.some((m) => m.email === u.membros[0].email));
+      if (nu) abrirCorrecao(nu);
+      avisar('Texto do papel salvo como a 1ª entrega.');
+    });
+  }
+
+  /** Cartão da 1ª entrega (texto, link, anexos, saídas da tela e o botão do texto do papel). */
+  function htmlEntregaCorrecao(e) {
+    return e ? `<div class="cartao">
+        <h3>${tdaEstado.modoRw ? '📄 1ª entrega' : 'Entrega'} <span class="suave pequeno">· enviada por ${esc(e.enviadoPor)} em ${esc(e.atualizado_em)}</span></h3>
         ${e.titulo ? `<h2 style="margin:6px 0">${esc(e.titulo)}</h2>` : ''}
         ${e.texto ? `<div class="texto-tda-prof">${conteudoEntregaTdaProf(e)}</div>
           <p class="suave pequeno" style="margin:4px 0 0">${palavrasTdaProf(e.formato === 'html' ? textoPuroTdaProf(e.texto) : e.texto)} palavras</p>` : '<p class="suave pequeno">Sem texto.</p>'}
@@ -537,33 +671,95 @@
           const nome = (e.membros.find((x) => x.email === m) || { nome: m }).nome;
           return `<p class="pequeno" style="color:var(--perigo)">⚠️ ${esc(nome)} saiu da tela ${e.saidas[m].vezes}× enquanto fazia a TDA (${duracaoTexto(e.saidas[m].segundos)} fora).</p>`;
         }).join('')}
-      </div>` : '<div class="cartao suave pequeno">Sem entrega online — corrija a partir do trabalho no papel.</div>';
+        ${e.origem === 'papel' ? '<button class="btn mini" type="button" id="mt-papel">✏️ Editar o texto do papel</button><div id="mt-papel-form" hidden></div>' : ''}
+      </div>` : `<div class="cartao suave pequeno">Sem entrega online — corrija a partir do trabalho no papel.
+        <div style="margin-top:8px"><button class="btn mini" type="button" id="mt-papel">✍️ Digitar o texto entregue no papel</button></div>
+        <div id="mt-papel-form" hidden></div></div>`;
+  }
+
+  function htmlReescritaCorrecao(rw) {
+    return `<div class="cartao" style="border:2px solid #4c6ef5">
+        <h3>✍️ Reescrita <span class="suave pequeno">· enviada por ${esc(rw.enviadoPor)} em ${esc(rw.atualizado_em)}</span></h3>
+        ${rw.titulo ? `<h2 style="margin:6px 0">${esc(rw.titulo)}</h2>` : ''}
+        ${rw.texto ? `<div class="texto-tda-prof">${conteudoEntregaTdaProf(rw)}</div>
+          <p class="suave pequeno" style="margin:4px 0 0">${palavrasTdaProf(rw.formato === 'html' ? textoPuroTdaProf(rw.texto) : rw.texto)} palavras</p>` : '<p class="suave pequeno">Sem texto.</p>'}
+        ${Object.keys(rw.saidas || {}).filter((m) => rw.saidas[m].vezes).map((m) => {
+          const nome = (rw.membros.find((x) => x.email === m) || { nome: m }).nome;
+          return `<p class="pequeno" style="color:var(--perigo)">⚠️ ${esc(nome)} saiu da tela ${rw.saidas[m].vezes}× durante a reescrita (${duracaoTexto(rw.saidas[m].segundos)} fora).</p>`;
+        }).join('')}
+      </div>`;
+  }
+
+  /**
+   * Tela de correção. modo: 'tda' (a 1ª entrega) ou 'reescrita' (padrão quando há reescrita):
+   * a 1ª entrega e a reescrita lado a lado, com a correção anterior, e a rubrica marcada de novo.
+   */
+  function abrirCorrecao(unidade, soEmail, modo) {
+    const q = tdaEstado.dados.questionario;
+    const rw = reescritaDaUnidade(unidade);
+    const modoRw = !!rw && modo !== 'tda';
+    tdaEstado.modoRw = modoRw;
+    tdaEstado.soEmail = soEmail || null;
+    const alvos = soEmail ? unidade.membros.filter((m) => m.email === soEmail) : unidade.membros;
+    const base = alvos.find((m) => m.correcao) || unidade.membros.find((m) => m.correcao);
+    const corrRw = rw ? (alvos.map((m) => (rw.correcoes || {})[m.email]).find(Boolean) || null) : null;
+    tdaEstado.unidade = { ...unidade, alvos };
+    tdaEstado.baseFb = modoRw ? rw : unidade.entrega;
+    if (modoRw) {
+      // Começa pelos níveis da reescrita já corrigida ou, senão, pelos da 1ª correção (para só ajustar o que mudou).
+      tdaEstado.niveis = corrRw ? corrRw.niveis.slice() : base ? base.correcao.niveis.slice() : q.tda.rubrica.map(() => 0);
+      $('mt-titulo').textContent = soEmail ? `Ajustar nota da reescrita – ${alvos[0].nome}` : `Corrigir a reescrita – ${unidade.titulo}`;
+      $('mt-comentario').value = corrRw ? corrRw.comentario : '';
+    } else {
+      tdaEstado.niveis = base ? base.correcao.niveis.slice() : q.tda.rubrica.map(() => 0);
+      $('mt-titulo').textContent = soEmail ? `Ajustar nota – ${alvos[0].nome}` : `Corrigir – ${unidade.titulo}`;
+      $('mt-comentario').value = base ? base.correcao.comentario : '';
+    }
+
+    const e = unidade.entrega;
+    const botoesModo = rw ? `<div class="linha" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn mini ${modoRw ? 'primario' : ''}" type="button" data-mt-modo="reescrita">✍️ Correção da reescrita${corrRw ? ' (' + corrRw.percentual + '%)' : ''}</button>
+        <button class="btn mini ${modoRw ? '' : 'primario'}" type="button" data-mt-modo="tda">📄 Correção da 1ª entrega${base ? ' (' + base.correcao.percentual + '%)' : ''}</button></div>` : '';
+    if (modoRw) {
+      const anterior = base ? `<div class="cartao pequeno" style="margin-bottom:10px;background:var(--fundo)">
+          <strong>Correção da 1ª entrega: ${base.correcao.percentual}%</strong> · ${q.tda.rubrica.map((r, i) => esc(r.criterio) + ': nível ' + (base.correcao.niveis[i] || '–')).join(' · ')}
+          ${base.correcao.comentario ? `<div class="suave" style="margin-top:4px">💬 ${esc(base.correcao.comentario)}</div>` : ''}
+          ${base.correcao.feedback && (base.correcao.feedback.melhorar || []).length ? `<div class="suave" style="margin-top:4px">🎯 ${base.correcao.feedback.melhorar.map((m) => esc(m.trecho) + ' → ' + esc(m.correcao)).join(' · ')}</div>` : ''}
+          <div class="suave" style="margin-top:4px">Vale a maior nota entre a 1ª entrega e a reescrita.</div></div>` : '';
+      $('mt-entrega').innerHTML = botoesModo + anterior + `<div class="mt-lado">${htmlEntregaCorrecao(e)}${htmlReescritaCorrecao(rw)}</div>`;
+    } else {
+      $('mt-entrega').innerHTML = botoesModo + htmlEntregaCorrecao(e) + (rw ? `<div style="margin-top:10px">${htmlReescritaCorrecao(rw)}</div>` : '');
+    }
 
     $('mt-alvos').innerHTML = !soEmail && unidade.membros.length > 1
-      ? `<div class="campo"><label>A nota vale para</label>${unidade.membros.map((m) => `
+      ? `<div class="campo"><label>A nota ${modoRw ? 'da reescrita ' : ''}vale para</label>${unidade.membros.map((m) => `
           <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" data-alvo="${esc(m.email)}" checked style="width:auto"> ${esc(m.nome)}</label>`).join('')}</div>`
       : '';
-    $('mt-apagar').hidden = !alvos.some((m) => m.correcao);
+    $('mt-apagar').hidden = modoRw ? !alvos.some((m) => (rw.correcoes || {})[m.email]) : !alvos.some((m) => m.correcao);
+    $('mt-apagar').textContent = modoRw ? 'Apagar correção da reescrita' : 'Apagar correção';
     // Feedback detalhado (só TDA individual): o publicado, ou o rascunho da IA de quem ainda não foi corrigido.
     const ia = tdaEstado.dados.correcaoIa;
     const um = !soEmail && unidade.membros.length === 1 ? unidade.membros[0] : null;
-    const rasc = ia && um && !um.correcao ? ia.rascunhos[um.email] : null;
-    const publicado = ia && um && um.correcao ? um.correcao.feedback : null;
+    const rwIa = (ia && ia.reescrita) || { rascunhos: {} };
+    const rasc = !ia || !um ? null : modoRw ? (!corrRw ? rwIa.rascunhos[um.email] : null) : (!um.correcao ? ia.rascunhos[um.email] : null);
+    const publicado = !ia || !um ? null : modoRw ? (corrRw ? corrRw.feedback : null) : (um.correcao ? um.correcao.feedback : null);
     tdaEstado.fb = rasc ? { origem: 'rascunho', criado_em: rasc.criado_em, porques: rasc.criterios.map((c) => c.porque), pontos_fortes: rasc.pontos_fortes.slice(),
         melhorar: rasc.melhorar.map((m) => ({ ...m })), estudar: rasc.estudar.map((s) => ({ ...s })), versao_corrigida: rasc.versao_corrigida }
       : publicado ? { origem: 'publicado', ...JSON.parse(JSON.stringify(publicado)) } : null;
     if (rasc) tdaEstado.niveis = rasc.criterios.map((c) => c.nivel || 0);
     tdaEstado.emailFb = um ? um.email : null;
     const comFb = !!tdaEstado.fb;
-    $('modal-tda').classList.toggle('com-fb', comFb);
-    $('mt-corpo').classList.toggle('com-fb', comFb);
+    // Na reescrita, os dois textos ficam lado a lado em cima; a rubrica e o feedback vêm embaixo (tela mais larga).
+    $('modal-tda').classList.toggle('com-fb', comFb && !modoRw);
+    $('mt-corpo').classList.toggle('com-fb', comFb && !modoRw);
+    $('modal-tda').classList.toggle('com-rw', modoRw);
     $('mt-previa').hidden = !comFb;
     $('mt-descartar').hidden = !rasc;
-    $('mt-salvar').textContent = rasc ? 'Publicar para o aluno' : 'Salvar correção';
+    $('mt-salvar').textContent = rasc ? 'Publicar para o aluno' : modoRw ? 'Salvar correção da reescrita' : 'Salvar correção';
     $('mt-previa-caixa').innerHTML = '';
     renderFeedbackCorrecao();
     renderRubricaCorrecao();
-    $('modal-tda').showModal();
+    if (!$('modal-tda').open) $('modal-tda').showModal();
   }
 
   // ---------- Feedback detalhado (revisão do rascunho da IA ou do feedback publicado) ----------
@@ -637,8 +833,8 @@
     const d = tdaEstado.dados, rub = d.questionario.tda.rubrica, ia = d.correcaoIa;
     const nomes = Object.fromEntries(ia.habilidades.map((h) => [h.id, h.nome]));
     const soma = tdaEstado.niveis.reduce((s, v) => s + v, 0);
-    const e = tdaEstado.unidade.entrega;
-    const original = e ? (e.formato === 'html' ? textoPuroTdaProf(e.texto) : e.texto) : '';
+    const e = tdaEstado.baseFb || tdaEstado.unidade.entrega;
+    const original = e && e.texto != null ? (e.formato === 'html' ? textoPuroTdaProf(e.texto) : e.texto) : '';
     const rotulo = { 4: 'Excelente', 3: 'Satisfatório', 2: 'Em desenvolvimento', 1: 'Insuficiente' };
     return `<div class="fb-previa"><p class="suave pequeno" style="margin:0 0 6px">👁 Prévia: é assim que o aluno vai ver o feedback na TDA corrigida.</p>
       <h3 style="margin:0 0 6px">Nota: ${Math.round((soma / (4 * rub.length)) * 1000) / 10}%</h3>
@@ -668,6 +864,7 @@
   }
 
   function configurarTda() {
+    configurarReescritaProf();
     $('ed-tipo').addEventListener('change', aplicarTipoEditor);
     $('ed-tda-add').addEventListener('click', () => {
       renderRubricaEditor([...lerRubricaEditor(), { criterio: '', n4: '', n3: '', n2: '', n1: '' }]);
@@ -683,6 +880,14 @@
       if (!b) return;
       tdaEstado.turma = b.dataset.turma;
       renderTda();
+    });
+    $('mt-entrega').addEventListener('click', (ev) => {
+      const modo = ev.target.closest('[data-mt-modo]');
+      if (modo) { abrirCorrecao(tdaEstado.unidade, tdaEstado.soEmail, modo.dataset.mtModo); return; }
+      const id = ev.target.id;
+      if (id === 'mt-papel') formPapel();
+      else if (id === 'mp-cancelar') { $('mt-papel-form').hidden = true; $('mt-papel-form').innerHTML = ''; }
+      else if (id === 'mp-salvar') salvarPapel(ev.target);
     });
     $('tda-lista').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
@@ -700,7 +905,7 @@
         const email = ver.dataset.iaVer;
         const tr = document.querySelector(`#tda-ia tr[data-ia-previa="${CSS.escape(email)}"]`);
         if (!tr.hidden) { tr.hidden = true; return; }
-        comBotao(ver, async () => { tr.children[1].innerHTML = htmlRascunhoIa(await chamar('profVerRascunhoIa', id, email)); tr.hidden = false; });
+        comBotao(ver, async () => { tr.children[1].innerHTML = htmlRascunhoIa(await chamar('profVerRascunhoIa', id, email, iaTda.alvo)); tr.hidden = false; });
         return;
       }
       const lote = ev.target.closest('[data-ia-lote]');
@@ -716,7 +921,7 @@
         }
         const lotes = iaTda.lotes;
         comBotao(lote, async () => {
-          const texto = await chamar('profPedidoCorrecaoIa', id, lotes[i]);
+          const texto = await chamar('profPedidoCorrecaoIa', id, lotes[i], iaTda.alvo);
           if (iaTda.lotes !== lotes) return;
           iaTda.textos[i] = texto;
           $('ia-pedido').hidden = false; $('ia-pedido').value = texto;
@@ -731,6 +936,7 @@
       if (!b) return;
       const acao = b.dataset.iaAcao;
       if (acao === 'abrir') { iaTda.aberto = !iaTda.aberto; renderCorrecaoIa(); return; }
+      if (acao === 'alvo-tda' || acao === 'alvo-rw') { iaTda.alvo = acao === 'alvo-rw' ? 'reescrita' : 'tda'; iaTda.textos = []; renderCorrecaoIa(); return; }
       if (acao === 'lotes') {
         const emails = [...document.querySelectorAll('#tda-ia [data-ia-aluno]:checked')].map((c) => c.dataset.iaAluno);
         if (!emails.length) { avisar('Marque pelo menos um aluno com texto.', true); return; }
@@ -750,12 +956,13 @@
           const r = await chamar('profImportarCorrecaoIa', id, texto);
           const lotes = iaTda.lotes, textos = iaTda.textos, lotesHtml = $('ia-lotes') ? $('ia-lotes').innerHTML : '';
           tdaEstado.dados = r.dados;
+          iaTda.alvo = r.reescrita ? 'reescrita' : 'tda';
           renderTda();
           iaTda.lotes = lotes;
           iaTda.textos = textos;
           if ($('ia-lotes')) $('ia-lotes').innerHTML = lotesHtml;
           $('ia-avisos').innerHTML = `<p>✅ ${r.importados} rascunho(s) importado(s).</p>` + (r.avisos.length ? `<ul>${r.avisos.map((a) => `<li>⚠️ ${esc(a)}</li>`).join('')}</ul>` : '');
-          avisar(r.importados + ' rascunho(s) importado(s). Confira com 👁 ver.');
+          avisar(r.importados + (r.reescrita ? ' rascunho(s) de reescrita importado(s).' : ' rascunho(s) importado(s).') + ' Confira com 👁 ver.');
         });
       }
     });
@@ -886,11 +1093,13 @@
       comBotao(ev.target, async () => {
         const fb = lerFeedbackCorrecao();
         const feedback = fb ? { porques: fb.porques, pontos_fortes: fb.pontos_fortes, melhorar: fb.melhorar, estudar: fb.estudar, versao_corrigida: fb.versao_corrigida } : null;
-        aplicarResultadoTda(await chamar('profCorrigirTda', tdaEstado.dados.questionario.id, emails, tdaEstado.niveis, $('mt-comentario').value, feedback));
+        const rwModo = tdaEstado.modoRw;
+        aplicarResultadoTda(await chamar(rwModo ? 'profCorrigirReescrita' : 'profCorrigirTda', tdaEstado.dados.questionario.id, emails, tdaEstado.niveis, $('mt-comentario').value, feedback));
         $('modal-tda').close();
         renderTda();
         atualizarAlunosPorTras();
-        avisar(fb ? 'Correção publicada com o feedback. O aluno já pode ver.' : 'Correção salva. O aluno já pode ver a nota e o comentário.');
+        avisar(rwModo ? (fb ? 'Correção da reescrita publicada com o feedback.' : 'Correção da reescrita salva.') + ' Vale a maior nota; a reescrita fechou para o aluno.'
+          : fb ? 'Correção publicada com o feedback. O aluno já pode ver.' : 'Correção salva. O aluno já pode ver a nota e o comentário.');
       });
     });
     $('mt-fb').addEventListener('click', (ev) => {
@@ -913,16 +1122,18 @@
     $('mt-descartar').addEventListener('click', (ev) => {
       if (!confirm('Descartar o rascunho da IA? Você pode corrigir à mão ou pedir outro lote.')) return;
       comBotao(ev.target, async () => {
-        tdaEstado.dados = await chamar('profDescartarRascunhoIa', tdaEstado.dados.questionario.id, tdaEstado.emailFb);
+        tdaEstado.dados = await chamar('profDescartarRascunhoIa', tdaEstado.dados.questionario.id, tdaEstado.emailFb, tdaEstado.modoRw ? 'reescrita' : '');
         $('modal-tda').close();
         renderTda();
         avisar('Rascunho descartado.');
       });
     });
     $('mt-apagar').addEventListener('click', (ev) => {
-      if (!confirm('Apagar a correção? A nota sai da média e o aluno volta a poder editar a entrega.')) return;
+      const rwModo = tdaEstado.modoRw;
+      if (!confirm(rwModo ? 'Apagar a correção da reescrita? A nota da reescrita sai da média e, sem correção, o aluno volta a poder atualizar a reescrita.'
+        : 'Apagar a correção? A nota sai da média e o aluno volta a poder editar a entrega.')) return;
       comBotao(ev.target, async () => {
-        aplicarResultadoTda(await chamar('profApagarCorrecaoTda', tdaEstado.dados.questionario.id, tdaEstado.unidade.alvos.map((m) => m.email)));
+        aplicarResultadoTda(await chamar(rwModo ? 'profApagarCorrecaoReescrita' : 'profApagarCorrecaoTda', tdaEstado.dados.questionario.id, tdaEstado.unidade.alvos.map((m) => m.email)));
         $('modal-tda').close();
         renderTda();
         atualizarAlunosPorTras();

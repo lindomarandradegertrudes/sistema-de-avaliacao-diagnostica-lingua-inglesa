@@ -52,14 +52,20 @@ function buscarTda_(id) {
   return q;
 }
 
-function lerEntregas_() {
-  prepararAba_('Entregas');
-  return lerTabela_('Entregas').map(function (e) {
+function lerEntregas_() { return lerEntregasDaAba_('Entregas'); }
+
+/** Entregas (aba Entregas) ou reescritas (aba Reescritas): as mesmas colunas, e a correção da reescrita. */
+function lerEntregasDaAba_(nome) {
+  prepararAba_(nome);
+  return lerTabela_(nome).map(function (e) {
     let anexos = [];
     let saidas = {};
+    let correcao = null;
     try { anexos = e.anexos_json ? JSON.parse(e.anexos_json) : []; } catch (err) { /* ignora */ }
     try { saidas = e.saidas_json ? JSON.parse(e.saidas_json) : {}; } catch (err) { /* ignora */ }
+    try { correcao = e.correcao_json ? JSON.parse(e.correcao_json) : null; } catch (err) { /* ignora */ }
     return {
+      origem: String(e.origem || ''), correcao: correcao, corrigido_em: String(e.corrigido_em || ''),
       _linha: e._linha, questionario_id: String(e.questionario_id), turma: String(e.turma),
       grupo: e.grupo === '' ? null : Number(e.grupo),
       membros: String(e.membros || '').split(',').map(function (m) { return m.trim().toLowerCase(); }).filter(String),
@@ -109,7 +115,8 @@ function correcaoDe_(r) {
   const d = r.detalhe || {};
   return {
     // percentual = nota da TDA; final = a que vale (a maior entre a TDA e a recuperação).
-    pontuacao: r.pontuacao, total: r.total, percentual: r.percentual_tda, final: r.percentual, recuperacao: r.recuperacao, respondido_em: r.respondido_em,
+    pontuacao: r.pontuacao, total: r.total, percentual: r.percentual_tda, final: r.percentual, recuperacao: r.recuperacao, reescrita: r.reescrita == null ? null : r.reescrita,
+    respondido_em: r.respondido_em,
     niveis: d.rubrica || [], comentario: d.comentario || '', feedback: d.feedback || null,
   };
 }
@@ -119,7 +126,7 @@ function entregaPublica_(e, nomes, incluirSaidas) {
   if (!e) return null;
   const pub = {
     turma: e.turma, grupo: e.grupo, membros: e.membros.map(function (m) { return { email: m, nome: nomes[m] || m }; }),
-    enviadoPor: nomes[e.email] || e.email, titulo: e.titulo, formato: e.formato,
+    enviadoPor: e.origem === 'papel' ? 'professor (texto do papel)' : nomes[e.email] || e.email, origem: e.origem || '', titulo: e.titulo, formato: e.formato,
     texto: e.formato === 'html' ? limparHtmlTda_(e.texto) : e.texto, link: e.link,
     anexos: e.anexos.map(function (a) { return { id: a.id, nome: a.nome, url: a.url }; }),
     enviado_em: e.enviado_em, atualizado_em: e.atualizado_em,
@@ -171,6 +178,7 @@ function alunoTdas_(email, turma) {
   const agora = Date.now();
   const respostas = lerRespostas_().filter(function (r) { return r.email === email; });
   const recs = lerRecuperacoes_().filter(function (r) { return r.email === email; });
+  const reescritas = lerReescritas_().filter(function (r) { return r.membros.indexOf(email) !== -1; });
   return lerQuestionarios_()
     .filter(function (q) { return q.tipo === 'tda' && q.serie === serie && q.status !== 'rascunho'; })
     .map(function (q) {
@@ -187,6 +195,13 @@ function alunoTdas_(email, turma) {
         nota: corr ? corr.percentual : null,
         nota_tda: corr ? corr.percentual_tda : null,
         recuperacao: recs.some(function (r) { return r.questionario_id === q.id; }),
+        reescrita: (function () {
+          if (!podeReescrever_(q, corr ? { percentual: corr.percentual_tda } : null)) return null;
+          const rw = reescritas.filter(function (r) { return r.questionario_id === q.id; })[0];
+          const a = aberturas[idReescrita_(q.id) + '|' + turma];
+          const aberta = !!(a && a.aberto_ate > agora) && !(rw && rw.corrigido_em);
+          return { aberta: aberta, ate: aberta ? Utilities.formatDate(new Date(a.aberto_ate), FUSO, 'HH:mm') : '', enviada: !!rw, corrigida: !!(rw && rw.corrigido_em) };
+        })(),
       };
     })
     .filter(function (t) { return t.aberta || t.aguardando || t.situacao !== 'pendente'; })
@@ -227,6 +242,7 @@ function alunoAbrirTda_(id) {
     entrega: entregaPublica_(entrega, nomes),
     grupo: grupo ? { numero: grupo.numero, nomes: grupo.membros.map(function (m) { return nomes[m] || m; }) } : null,
     recuperacao: recuperacaoDoAluno_(q.id, aluno.email),
+    reescrita: reescritaParaAluno_(q, aluno, correcao, lerEntregas_(), nomes),
   };
 }
 
@@ -480,6 +496,9 @@ function profTdaResultados_(id) {
       .map(function (e) { return entregaResumoProf_(e, nomes); }),
     recuperacoes: recuperacoesDaTda_(id),
     correcaoIa: situacaoCorrecaoIa_(q),
+    reescritas: lerReescritas_().filter(function (e) { return e.questionario_id === id; })
+      .map(function (e) { return resumoReescritaProf_(e, nomes); }),
+    aberturasReescrita: aberturasReescritaDaTda_(q),
     pacoteRec: (function (p) { return p ? { questoes: p.itens.length, criado_em: p.criado_em } : null; })(lerPacoteRec_(id)),
     habilidades: (q.tda.habilidades || []).map(nomeHabilidade_),
   };
@@ -490,7 +509,7 @@ function profTdaResultados_(id) {
  * (a correção e a recuperação de cada um), em vez da tela inteira de Resultados. A tela junta isso ao que já tem.
  * semRascunhoIa: e-mails cujo rascunho da IA saiu da fila.
  */
-function resultadosParciaisTda_(id, emails, semRascunhoIa) {
+function resultadosParciaisTda_(id, emails, semRascunhoIa, opcoes) {
   return comLeituraUnica_(function () {
     const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); });
     const q = buscarTda_(id);
@@ -505,7 +524,16 @@ function resultadosParciaisTda_(id, emails, semRascunhoIa) {
     const agora = Date.now();
     const habs = q.tda.habilidades || [];
     recs.forEach(function (r) { recuperacoes[r.email] = situacaoRecuperacao_(r, agora, habs, jogadas); });
-    return { parcial: true, questionario_id: id, correcoes: correcoes, recuperacoes: recuperacoes, semRascunhoIa: semRascunhoIa || [] };
+    const res = { parcial: true, questionario_id: id, correcoes: correcoes, recuperacoes: recuperacoes, semRascunhoIa: semRascunhoIa || [] };
+    // Correção da reescrita: também a reescrita atualizada (correção de cada aluno e se fechou).
+    if (opcoes && opcoes.reescrita) {
+      const nomes = nomesPorEmail_();
+      res.reescritas = lerReescritas_().filter(function (e) {
+        return e.questionario_id === id && e.membros.some(function (m) { return alvos.indexOf(m) !== -1; });
+      }).map(function (e) { return resumoReescritaProf_(e, nomes); });
+      res.semRascunhoIaReescrita = opcoes.semRascunhoIa || [];
+    }
+    return res;
   });
 }
 
@@ -524,14 +552,15 @@ function entregaResumoProf_(e, nomes) {
 }
 
 /** Texto completo de uma entrega (ao abrir a correção). chave = e-mail de quem enviou. */
-function profEntregaTda(id, turma, chave) {
-  return comTempos_(function () { return profEntregaTda_(id, turma, chave); });
+function profEntregaTda(id, turma, chave, qual) {
+  return comTempos_(function () { return profEntregaTda_(id, turma, chave, qual); });
 }
 
-function profEntregaTda_(id, turma, chave) {
+/** qual: 'reescrita' busca na aba Reescritas; senão, a entrega. */
+function profEntregaTda_(id, turma, chave, qual) {
   exigirProfessor_();
   return comLeituraUnica_(function () {
-    const e = lerEntregas_().filter(function (x) {
+    const e = (qual === 'reescrita' ? lerReescritas_() : lerEntregas_()).filter(function (x) {
       return x.questionario_id === id && x.turma === String(turma) && x.email === String(chave).toLowerCase();
     })[0];
     if (!e) throw new Error('Entrega não encontrada. Clique em ↻ para atualizar os resultados.');
