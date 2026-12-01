@@ -53,9 +53,13 @@ function buscarQuestionario_(id) {
 }
 
 /** percentual: na TDA com recuperação concluída, vale a maior nota (percentual_tda guarda a da TDA). */
-function lerRespostas_() {
-  const recs = notasRecuperacao_();
-  const rws = notasReescrita_();
+/**
+ * Respostas com as notas que valem (TDA, reescrita e recuperação).
+ * pre (opcional): { recuperacoes, reescritas } já lidas nesta ação, para não ler as abas de novo.
+ */
+function lerRespostas_(pre) {
+  const recs = notasRecuperacao_(pre && pre.recuperacoes);
+  const rws = notasReescrita_(pre && pre.reescritas);
   return lerTabela_('Respostas').map(function (r) {
     let det = null;
     try { det = r.acertos_json ? JSON.parse(r.acertos_json) : null; } catch (e) { /* ignora */ }
@@ -146,9 +150,16 @@ function corrigir_(questoes, marcadas) {
 
 /** Grava (ou substitui) a resposta de um aluno a um questionário. Chamar dentro de comTrava_.
  *  existente: a resposta atual, se quem chama já leu (null = não há); omitido, lê a aba Respostas. */
+/** Só o necessário para achar a linha de uma resposta (sem montar notas nem detalhes): bem mais leve. */
+function lerRespostasLinhas_() {
+  return lerTabela_('Respostas').map(function (r) {
+    return { _linha: r._linha, questionario_id: String(r.questionario_id), email: String(r.email).toLowerCase(), origem: String(r.origem) };
+  });
+}
+
 function gravarResposta_(q, email, turma, resultado, origem, existente) {
   const aba = aba_('Respostas');
-  if (existente === undefined) existente = lerRespostas_().filter(function (r) { return r.questionario_id === q.id && r.email === email; })[0];
+  if (existente === undefined) existente = lerRespostasLinhas_().filter(function (r) { return r.questionario_id === q.id && r.email === email; })[0];
   const linha = linhaDe_('Respostas', {
     questionario_id: q.id, email: email, turma: turma,
     pontuacao: resultado.pontuacao, total: resultado.total, percentual: resultado.percentual,
@@ -166,7 +177,7 @@ function gravarResposta_(q, email, turma, resultado, origem, existente) {
 /** tolerancia (ms): no envio, aceita até um pouco depois do fim da abertura. */
 function pendentesDoAluno_(email, turma, tolerancia) {
   const serie = serieDaTurma_(turma);
-  const respondidos = lerRespostas_()
+  const respondidos = lerRespostasLinhas_()
     .filter(function (r) { return r.email === email; })
     .map(function (r) { return r.questionario_id; });
   const aberturas = lerAberturas_();
@@ -300,7 +311,7 @@ function profSalvarQuestionario(dados) {
     const atual = buscarQuestionario_(id);
     // Só respostas de alunos reais (cadastrados hoje na série) travam a edição; as do Aluno Teste e as órfãs não.
     const reais = alunosReaisPorSerie_()[atual.serie] || {};
-    const temRespostas = lerRespostas_().some(function (r) { return r.questionario_id === id && reais[r.email]; });
+    const temRespostas = lerRespostasLinhas_().some(function (r) { return r.questionario_id === id && reais[r.email]; });
     if (temRespostas && atual.tipo !== dados.tipo) throw new Error('Já há respostas: o tipo não pode mudar.');
     if (temRespostas && !ehTda && JSON.stringify(atual.questoes) !== json) {
       throw new Error('Este questionário já tem respostas: as questões não podem mais ser alteradas.');
@@ -426,7 +437,7 @@ function profExcluirQuestionario(id) {
   comTrava_(function () {
     const q = buscarQuestionario_(id);
     const aba = aba_('Respostas');
-    lerRespostas_()
+    lerRespostasLinhas_()
       .filter(function (r) { return r.questionario_id === id; })
       .map(function (r) { return r._linha; })
       .sort(function (a, b) { return b - a; })
@@ -509,7 +520,7 @@ function profLancarRespostas(id, lancamentos) {
 function profExcluirResposta(id, email) {
   exigirProfessor_();
   comTrava_(function () {
-    const r = lerRespostas_().filter(function (x) { return x.questionario_id === id && x.email === String(email).toLowerCase(); })[0];
+    const r = lerRespostasLinhas_().filter(function (x) { return x.questionario_id === id && x.email === String(email).toLowerCase(); })[0];
     if (r) aba_('Respostas').deleteRow(r._linha);
   });
   return profResultados(id);
@@ -525,6 +536,7 @@ function profSalvarChaveApi(chave) {
   chave = String(chave || '').trim();
   if (chave) props.setProperty('ANTHROPIC_API_KEY', chave);
   else props.deleteProperty('ANTHROPIC_API_KEY');
+  try { CacheService.getScriptCache().put('prop:temChaveApi', chave ? '1' : '0', 21600); } catch (e) { /* tudo bem */ }
   return !!chave;
 }
 

@@ -8,8 +8,10 @@
 const MAX_ITENS_DESEMPENHO = 60;
 const PAGINAS_DESEMPENHO = ['aluno', 'teste', 'caso', 'professor'];
 
+/** Ligada, a não ser que o professor desligue. Se o Google não responder, conta como desligada (não trava a página). */
 function medicaoLigada_() {
-  return PropertiesService.getScriptProperties().getProperty('MEDIR_DESEMPENHO') !== 'NAO';
+  const v = propriedade_('MEDIR_DESEMPENHO');
+  return v !== undefined && v !== 'NAO';
 }
 
 /** Chamada vazia: o tempo dela é a rede + o Google acordar o app (sem trabalho nenhum). */
@@ -99,7 +101,7 @@ function profDesempenho(dias) {
 
 function profLigarMedicao(ligar) {
   exigirProfessor_();
-  PropertiesService.getScriptProperties().setProperty('MEDIR_DESEMPENHO', ligar ? 'SIM' : 'NAO');
+  gravarPropriedade_('MEDIR_DESEMPENHO', ligar ? 'SIM' : 'NAO');
   return profDesempenho(1);
 }
 

@@ -33,11 +33,18 @@ function prepararAba_(nome) {
     aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#dbe4ff');
     aba.setFrozenRows(1);
   } else if (!ABAS_CONFERIDAS_[nome]) {
-    const t0 = Date.now();
-    const atual = aba.getRange(1, 1, 1, cab.length).getValues()[0];
-    marcarTempo_('conferir cabeçalhos', Date.now() - t0);
-    if (cab.some(function (c, i) { return atual[i] !== c; })) {
-      aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#dbe4ff');
+    // Conferida há pouco (marca guardada por 6 h para estes cabeçalhos): não lê a 1ª linha de novo a cada clique.
+    const marca = 'cab:' + nome + ':' + cab.length + ':' + cab[cab.length - 1];
+    let conferida = false;
+    try { conferida = CacheService.getScriptCache().get(marca) === '1'; } catch (e) { conferida = false; }
+    if (!conferida) {
+      const t0 = Date.now();
+      const atual = aba.getRange(1, 1, 1, cab.length).getValues()[0];
+      marcarTempo_('conferir cabeçalhos', Date.now() - t0);
+      if (cab.some(function (c, i) { return atual[i] !== c; })) {
+        aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#dbe4ff');
+      }
+      try { CacheService.getScriptCache().put(marca, '1', 21600); } catch (e) { /* tudo bem */ }
     }
   }
   ABAS_CONFERIDAS_[nome] = true;
@@ -677,7 +684,9 @@ function alunoEnviarFinal(jogadaId, texto) {
 
 function feedbackFinal_(caso, texto) {
   const padrao = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
-  const chave = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!temChaveApi_()) return padrao;
+  let chave = null;
+  try { chave = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'); } catch (e) { return padrao; }
   if (!chave) return padrao;
   const f = caso.dados.final || {};
   const prompt = [

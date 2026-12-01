@@ -118,11 +118,61 @@ var PLANILHA_MEMO_ = null;
 function planilha_() {
   if (PLANILHA_MEMO_) return PLANILHA_MEMO_;
   const t0 = Date.now();
-  const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
-  if (!id) throw new Error('Sistema não instalado. Execute a função "instalar" no editor do Apps Script.');
-  PLANILHA_MEMO_ = SpreadsheetApp.openById(id);
+  // O script é ligado à planilha: pega ela direto, sem ler o armazenamento do Google
+  // (essa leitura às vezes travava ~2 min e falhava com DEADLINE_EXCEEDED). O ID guardado fica de reserva.
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
+  if (!ss) {
+    const id = propriedade_('PLANILHA_ID');
+    if (id === undefined) throw new Error('O Google não respondeu agora. Tente de novo em alguns segundos.');
+    if (!id) throw new Error('Sistema não instalado. Execute a função "instalar" no editor do Apps Script.');
+    ss = SpreadsheetApp.openById(id);
+  }
+  PLANILHA_MEMO_ = ss;
   marcarTempo_('abrir a planilha', Date.now() - t0);
   return PLANILHA_MEMO_;
+}
+
+// ============================================================
+// Propriedades do script sem depender do armazenamento a cada clique:
+// memória da execução → cópia guardada (6 h) → armazenamento do Google. Se o Google falhar, devolve undefined.
+// (A chave da API não passa por aqui: ela não vai para a cópia guardada.)
+// ============================================================
+
+var PROPS_MEMO_ = {};
+const PROP_VAZIA_ = '__vazio__';
+
+function propriedade_(nome) {
+  if (Object.prototype.hasOwnProperty.call(PROPS_MEMO_, nome)) return PROPS_MEMO_[nome];
+  let v;
+  try {
+    const c = CacheService.getScriptCache().get('prop:' + nome);
+    if (c !== null) v = c === PROP_VAZIA_ ? null : c;
+  } catch (e) { /* sem cache: lê o armazenamento */ }
+  if (v === undefined) {
+    try { v = PropertiesService.getScriptProperties().getProperty(nome); }
+    catch (e) { return undefined; }
+    try { CacheService.getScriptCache().put('prop:' + nome, v === null ? PROP_VAZIA_ : v, 21600); } catch (e) { /* tudo bem */ }
+  }
+  PROPS_MEMO_[nome] = v;
+  return v;
+}
+
+function gravarPropriedade_(nome, valor) {
+  PropertiesService.getScriptProperties().setProperty(nome, valor);
+  PROPS_MEMO_[nome] = valor;
+  try { CacheService.getScriptCache().put('prop:' + nome, valor, 21600); } catch (e) { /* tudo bem */ }
+}
+
+/** Há chave da API? Guarda só "sim/não" na cópia (nunca a chave). */
+function temChaveApi_() {
+  let c = null;
+  try { c = CacheService.getScriptCache().get('prop:temChaveApi'); } catch (e) { /* sem cache */ }
+  if (c !== null) return c === '1';
+  let tem = false;
+  try { tem = !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'); } catch (e) { return false; }
+  try { CacheService.getScriptCache().put('prop:temChaveApi', tem ? '1' : '0', 21600); } catch (e) { /* tudo bem */ }
+  return tem;
 }
 
 // ============================================================
@@ -544,7 +594,7 @@ function profResumo_() {
     totalAlunos: alunos.filter(function (a) { return !ehEmailAlunoTeste_(a.email); }).length,
     maxPorTurma: MAX_ALUNOS_TURMA,
     link: ScriptApp.getService().getUrl(),
-    temChaveApi: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'),
+    temChaveApi: temChaveApi_(),
     config: {
       dominio: String(cfg.dominio || ''),
       professores: soVer ? '' : String(cfg.professores || ''),

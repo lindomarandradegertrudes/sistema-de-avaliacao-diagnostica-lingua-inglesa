@@ -226,7 +226,7 @@ function profImportarCorrecaoIa_(id, texto) {
   });
   const textos = rw ? textosReescritaParaIa_(id) : textosParaIa_(id);
   const corrigidos = {};
-  if (!rw) lerRespostas_().forEach(function (r) { if (r.questionario_id === id) corrigidos[r.email] = true; });
+  if (!rw) lerRespostasLinhas_().forEach(function (r) { if (r.questionario_id === id) corrigidos[r.email] = true; });
   const validas = {};
   ['base', q.serie].forEach(function (s) { (HABILIDADES[s] || []).forEach(function (h) { validas[h.id] = true; }); });
   const txt = function (v, max) { return String(v == null ? '' : v).trim().slice(0, max || 600); };

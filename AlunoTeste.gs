@@ -88,7 +88,7 @@ function alunoApagarTdaTeste(id) {
     apagar(garantirAba_('Entregas'), lerEntregas_().filter(function (e) {
       return e.questionario_id === id && e.membros.indexOf(aluno.email) !== -1 && e.membros.every(ehEmailAlunoTeste_);
     }).map(function (e) { return e._linha; }));
-    apagar(aba_('Respostas'), lerRespostas_().filter(function (r) { return r.questionario_id === id && r.email === aluno.email; }).map(function (r) { return r._linha; }));
+    apagar(aba_('Respostas'), lerRespostasLinhas_().filter(function (r) { return r.questionario_id === id && r.email === aluno.email; }).map(function (r) { return r._linha; }));
     apagarRascunhosIa_(id, [aluno.email]);
     // Reescrita: também só se todos os integrantes forem alunos de teste.
     apagar(garantirAba_('Reescritas'), lerReescritas_().filter(function (e) {

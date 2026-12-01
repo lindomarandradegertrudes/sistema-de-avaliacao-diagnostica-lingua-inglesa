@@ -224,17 +224,22 @@ function profDigitarEntregaPapel(id, turma, emails, grupo, titulo, texto) {
 // ============================================================
 
 /** Notas das reescritas corrigidas: { "questionario|email": percentual }. Usado em lerRespostas_. */
-function notasReescrita_() {
+function notasReescrita_(lista) {
   const res = {};
+  const juntar = function (qid, c) {
+    Object.keys(c || {}).forEach(function (email) {
+      const p = Number(c[email] && c[email].percentual);
+      if (!isNaN(p)) res[String(qid) + '|' + email] = p;
+    });
+  };
+  // Reescritas já lidas nesta ação: usa as mesmas (não lê a aba de novo).
+  if (lista) { lista.forEach(function (r) { if (r.correcao) juntar(r.questionario_id, r.correcao); }); return res; }
   if (!planilha_().getSheetByName('Reescritas')) return res;
   lerTabela_('Reescritas').forEach(function (l) {
     if (!l.correcao_json) return;
     let c = null;
     try { c = JSON.parse(l.correcao_json); } catch (e) { return; }
-    Object.keys(c || {}).forEach(function (email) {
-      const p = Number(c[email] && c[email].percentual);
-      if (!isNaN(p)) res[String(l.questionario_id) + '|' + email] = p;
-    });
+    juntar(l.questionario_id, c);
   });
   return res;
 }

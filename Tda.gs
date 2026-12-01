@@ -140,13 +140,12 @@ function entregaPublica_(e, nomes, incluirSaidas) {
 // ============================================================
 
 function pastaAnexos_(q) {
-  const props = PropertiesService.getScriptProperties();
   let raiz = null;
-  const idRaiz = props.getProperty('PASTA_ANEXOS_ID');
+  const idRaiz = propriedade_('PASTA_ANEXOS_ID');
   if (idRaiz) { try { raiz = DriveApp.getFolderById(idRaiz); } catch (e) { raiz = null; } }
   if (!raiz) {
     raiz = DriveApp.createFolder('English Learning App – Anexos das TDAs');
-    props.setProperty('PASTA_ANEXOS_ID', raiz.getId());
+    gravarPropriedade_('PASTA_ANEXOS_ID', raiz.getId());
   }
   const nome = q.serie + ' ano – ' + q.titulo;
   const existentes = raiz.getFoldersByName(nome);
@@ -194,7 +193,13 @@ function alunoTdas_(email, turma) {
         situacao: corr ? 'corrigida' : ent ? 'enviada' : 'pendente',
         nota: corr ? corr.percentual : null,
         nota_tda: corr ? corr.percentual_tda : null,
-        recuperacao: recs.some(function (r) { return r.questionario_id === q.id; }),
+        // 2ª chance: na lista, só aparece quando está liberada agora (para esta TDA), com o horário.
+        recuperacao: (function () {
+          const r = recs.filter(function (x) { return x.questionario_id === q.id; })[0];
+          if (!r) return null;
+          const liberada = r.liberado_ate > agora;
+          return { liberada: liberada, ate: liberada ? Utilities.formatDate(new Date(r.liberado_ate), FUSO, 'HH:mm') : '' };
+        })(),
         reescrita: (function () {
           if (!podeReescrever_(q, corr ? { percentual: corr.percentual_tda } : null)) return null;
           const rw = reescritas.filter(function (r) { return r.questionario_id === q.id; })[0];
@@ -277,7 +282,7 @@ function alunoEnviarTda(id, dados) {
 
   const nomes = nomesPorEmail_();
   comTrava_(function () {
-    const jaCorrigida = lerRespostas_().some(function (r) { return r.questionario_id === id && r.email === aluno.email; });
+    const jaCorrigida = lerRespostasLinhas_().some(function (r) { return r.questionario_id === id && r.email === aluno.email; });
     if (jaCorrigida) throw new Error('Esta TDA já foi corrigida pelo professor e não pode mais ser alterada.');
 
     const entregas = lerEntregas_();
@@ -600,7 +605,7 @@ function profCorrigirTda_(id, emails, niveis, comentario, feedback) {
   comTrava_(function () {
     // Uma leitura da aba Respostas para todos (antes era uma por aluno).
     const existentes = {};
-    lerRespostas_().forEach(function (r) { if (r.questionario_id === id) existentes[r.email] = r; });
+    lerRespostasLinhas_().forEach(function (r) { if (r.questionario_id === id) existentes[r.email] = r; });
     alvos.forEach(function (e) { gravarResposta_(q, e, turmaDe[e], resultado, 'tda', existentes[e] || null); });
     // Publicado: o rascunho da IA (se havia) sai da fila.
     apagarRascunhosIa_(id, alvos);
@@ -616,7 +621,7 @@ function profApagarCorrecaoTda_(id, emails) {
   exigirProfessor_();
   const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); });
   comTrava_(function () {
-    excluirLinhas_(aba_('Respostas'), lerRespostas_()
+    excluirLinhas_(aba_('Respostas'), lerRespostasLinhas_()
       .filter(function (r) { return r.questionario_id === id && alvos.indexOf(r.email) !== -1; })
       .map(function (r) { return r._linha; }));
     removerRecuperacoesNaoIniciadas_(id, alvos);

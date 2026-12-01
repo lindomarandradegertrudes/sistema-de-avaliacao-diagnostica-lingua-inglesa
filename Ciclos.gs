@@ -142,7 +142,7 @@ function gravarNotasCiclo_(ciclo, emails, fechando) {
   const jogadas = lerJogadas_();
   const q = { id: ciclo.id };
   comTrava_(function () {
-    const respostas = lerRespostas_().filter(function (r) { return r.questionario_id === ciclo.id; });
+    const respostas = lerRespostasLinhas_().filter(function (r) { return r.questionario_id === ciclo.id; });
     const apagar = [];
     emails.forEach(function (email) {
       const r = resultadoNoCiclo_(ciclo, email, grupos, jogadas);
@@ -279,7 +279,7 @@ function profExcluirCiclo(id) {
   exigirProfessor_();
   comTrava_(function () {
     const c = buscarCiclo_(id);
-    lerRespostas_().filter(function (r) { return r.questionario_id === c.id; })
+    lerRespostasLinhas_().filter(function (r) { return r.questionario_id === c.id; })
       .sort(function (a, b) { return b._linha - a._linha; })
       .forEach(function (r) { aba_('Respostas').deleteRow(r._linha); });
     garantirAba_('Ciclos').deleteRow(c._linha);

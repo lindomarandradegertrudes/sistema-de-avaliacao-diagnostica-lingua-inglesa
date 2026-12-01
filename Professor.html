@@ -44,6 +44,10 @@
       #impressao table { border-collapse: collapse; }
       #impressao td, #impressao th { border: 1px solid #000; padding: 3px 8px; text-align: center; }
     }
+    /* Lista de questionários: os botões quebram em mais de uma linha (antes ficavam cortados à direita). */
+    td.acoes-q { white-space: normal; min-width: 260px; }
+    .acoes-q-botoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .acoes-q-botoes .btn { white-space: nowrap; }
     /* Equipe diretiva: só ver. Sem as abas de trabalho do professor e sem os botões que alteram dados
        (o servidor também recusa qualquer alteração vinda da equipe). */
     body[data-equipe="1"] .abas button[data-aba="grupos"], body[data-equipe="1"] .abas button[data-aba="jogos"],
@@ -558,14 +562,14 @@
           <td>${esc(q.mes)}</td>
           <td><span class="selo ${esc(q.status)}">${STATUS[q.status] || esc(q.status)}</span>${situacaoTempo}</td>
           <td>${q.respostas}</td>
-          <td class="acoes">
+          <td class="acoes acoes-q"><div class="acoes-q-botoes">
             ${comTempo ? `<button class="btn mini primario" data-acao="abrir-turmas" data-id="${q.id}">▶ Abrir / encerrar por turma</button>
               ${q.status !== 'rascunho' ? `<button class="btn mini" data-acao="status" data-id="${q.id}" data-novo="${q.status === 'aberto' ? 'encerrado' : 'rascunho'}">${q.status === 'aberto' ? 'Encerrar tudo' : 'Voltar a rascunho'}</button>` : ''}`
               : `<button class="btn mini" data-acao="status" data-id="${q.id}" data-novo="${acaoStatus[0]}">${acaoStatus[1]}</button>`}
             <button class="btn mini" data-acao="resultados" data-id="${q.id}">Resultados</button>
             <button class="btn mini" data-acao="editar" data-id="${q.id}">Editar</button>
             <button class="btn mini perigo" data-acao="excluir" data-id="${q.id}">Excluir</button>
-          </td>
+          </div></td>
         </tr>`;
       }).join('') : '<tr><td colspan="7" class="vazio">Nenhum questionário ainda. Crie um novo ou importe um JSON.</td></tr>';
     }

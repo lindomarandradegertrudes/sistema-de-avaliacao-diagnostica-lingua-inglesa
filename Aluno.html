@@ -520,7 +520,7 @@
                   ? ` · ⏱ aberta até <strong>${esc(t.ate)}</strong>` : t.aguardando ? ' · ⏳ abre na aula, quando o professor liberar' : ''}</div></div>
               <span class="selo ${SIT[t.situacao][0]}">${SIT[t.situacao][1]}</span>${t.reescrita && !t.reescrita.corrigida ? (t.reescrita.aberta
                 ? ` <span class="selo enviada">✍️ Reescrita até ${esc(t.reescrita.ate)}</span>` : t.reescrita.enviada ? ' <span class="selo enviada">✍️ Reescrita enviada</span>'
-                : ' <span class="selo pendente-s">✍️ Reescrever</span>') : ''}${t.recuperacao ? ' <span class="selo pendente-s">🔁 2ª chance</span>' : ''}
+                : ' <span class="selo pendente-s">✍️ Reescrever</span>') : ''}${t.recuperacao && t.recuperacao.liberada ? ` <span class="selo enviada">🔁 2ª chance até ${esc(t.recuperacao.ate)}</span>` : ''}
               <button class="btn ${t.situacao === 'pendente' ? 'primario' : ''}" data-tda="${esc(t.id)}">${t.situacao === 'pendente' ? 'Fazer' : 'Abrir'}</button>
             </div>`).join('')
         : '<p class="vazio" style="padding:8px 0">Nenhuma TDA no momento.</p>';

@@ -123,7 +123,7 @@ function recuperacaoDoAluno_(id, email) {
 }
 
 /** Confere os alunos escolhidos: da série da TDA e com nota abaixo de 10. Devolve { email: turma }. */
-function alvosRecuperacao_(q, emails) {
+function alvosRecuperacao_(q, emails, pre) {
   const alvos = (emails || []).map(function (e) { return String(e).toLowerCase(); }).filter(String);
   if (!alvos.length) throw new Error('Marque pelo menos um aluno.');
   const turmas = listarTurmas_().filter(function (t) { return t.serie === q.serie; }).map(function (t) { return t.turma; });
@@ -136,11 +136,11 @@ function alvosRecuperacao_(q, emails) {
   });
   // Vale a melhor nota entre a TDA e a reescrita (a 1ª chance).
   const notas = {};
-  lerRespostas_().filter(function (r) { return r.questionario_id === q.id; })
+  lerRespostas_(pre).filter(function (r) { return r.questionario_id === q.id; })
     .forEach(function (r) { notas[r.email] = Math.max(r.percentual_tda, r.reescrita == null ? -1 : r.reescrita); });
   // Reescrita enviada e ainda sem correção: corrija antes de indicar para a 2ª chance.
   const rwPendente = {};
-  lerReescritas_().filter(function (r) { return r.questionario_id === q.id; }).forEach(function (r) {
+  ((pre && pre.reescritas) || lerReescritas_()).filter(function (r) { return r.questionario_id === q.id; }).forEach(function (r) {
     r.membros.forEach(function (m) { if (!(r.correcao && r.correcao[m])) rwPendente[m] = true; });
   });
   const res = {};
@@ -166,9 +166,11 @@ function profIndicarRecuperacao_(id, emails, indicar) {
     throw new Error('Antes, marque no editor da TDA as habilidades que ela cobra: a recuperação é montada com elas.');
   }
   comTrava_(function () {
-    const alvos = indicar ? alvosRecuperacao_(q, emails) : null;
+    // Uma leitura de cada aba nesta ação (antes: Recuperacoes e Reescritas eram lidas 2 a 3 vezes).
+    const todas = lerRecuperacoes_();
+    const alvos = indicar ? alvosRecuperacao_(q, emails, { recuperacoes: todas, reescritas: lerReescritas_() }) : null;
     const lista = (emails || []).map(function (e) { return String(e).toLowerCase(); });
-    const atuais = lerRecuperacoes_().filter(function (r) { return r.questionario_id === id; });
+    const atuais = todas.filter(function (r) { return r.questionario_id === id; });
     if (indicar) {
       const agoraTxt = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm');
       gravarRecuperacoesEmLote_(Object.keys(alvos).filter(function (e) {
@@ -202,9 +204,10 @@ function profLiberarRecuperacao_(id, emails) {
     throw new Error('Antes, marque no editor da TDA as habilidades que ela cobra: a recuperação é montada com elas.');
   }
   comTrava_(function () {
-    const alvos = alvosRecuperacao_(q, emails);
+    const todas = lerRecuperacoes_();
+    const alvos = alvosRecuperacao_(q, emails, { recuperacoes: todas, reescritas: lerReescritas_() });
     const ate = Date.now() + DURACAO_LIBERACAO_REC_MS;
-    const atuais = lerRecuperacoes_().filter(function (r) { return r.questionario_id === id; });
+    const atuais = todas.filter(function (r) { return r.questionario_id === id; });
     const gravar = [];
     Object.keys(alvos).forEach(function (e) {
       const r = atuais.filter(function (x) { return x.email === e; })[0]
@@ -645,9 +648,9 @@ function alunoRecResponder(qid, numero, opcao, saidas) {
 }
 
 /** Notas da recuperação já concluídas: { "tda|email": percentual (0–100) }. */
-function notasRecuperacao_() {
+function notasRecuperacao_(lista) {
   const res = {};
-  lerRecuperacoes_().forEach(function (r) {
+  (lista || lerRecuperacoes_()).forEach(function (r) {
     if (r.dados && r.dados.concluida_em && r.dados.nota != null) res[r.questionario_id + '|' + r.email] = Number(r.dados.nota) * 10;
   });
   return res;
