@@ -187,7 +187,7 @@ function alunoTdas_(email, turma) {
       const ab = q.tempo ? aberturas[q.id + '|' + turma] : null;
       const abertaAgora = q.status === 'aberto' && (!q.tempo || !!(ab && ab.aberto_ate > agora));
       return {
-        id: q.id, titulo: q.titulo, mes: q.mes, modo: q.tda.modo, aberta: abertaAgora,
+        id: q.id, titulo: q.titulo, mes: q.mes, modo: q.tda.modo, aberta: abertaAgora, cor: q.cor,
         comTempo: q.tempo > 0, aguardando: q.tempo > 0 && q.status === 'aberto' && !abertaAgora,
         ate: abertaAgora && q.tempo ? Utilities.formatDate(new Date(ab.aberto_ate), FUSO, 'HH:mm') : '',
         situacao: corr ? 'corrigida' : ent ? 'enviada' : 'pendente',

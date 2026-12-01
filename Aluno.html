@@ -502,7 +502,7 @@
 
       $('pendentes').innerHTML = estado.questionarios.length
         ? estado.questionarios.map((q) => `
-            <div class="pendente">
+            <div class="pendente ${q.cor ? 'cor-' + esc(q.cor) : ''}">
               <div style="flex:1"><strong>${esc(q.titulo)}</strong><div class="suave pequeno">${q.total} questões${q.ate ? ` · ⏱ aberto até <strong>${esc(q.ate)}</strong>` : ''}</div></div>
               <button class="btn primario" data-abrir="${esc(q.id)}">Responder</button>
             </div>`).join('')
@@ -514,7 +514,7 @@
       const SIT = { pendente: ['pendente-s', 'Pendente'], enviada: ['enviada', 'Enviada'], corrigida: ['corrigida', 'Corrigida'] };
       $('tdas').innerHTML = (estado.tdas || []).length
         ? estado.tdas.map((t) => `
-            <div class="pendente">
+            <div class="pendente ${t.cor ? 'cor-' + esc(t.cor) : ''}">
               <div style="flex:1"><strong>${esc(t.titulo)}</strong>
                 <div class="suave pequeno">${t.modo === 'grupo' ? 'Em grupo' : 'Individual'}${t.nota != null ? ' · nota ' + t.nota + '%' : ''}${t.ate
                   ? ` · ⏱ aberta até <strong>${esc(t.ate)}</strong>` : t.aguardando ? ' · ⏳ abre na aula, quando o professor liberar' : ''}</div></div>
@@ -1523,14 +1523,14 @@
       $('teste-serie').innerHTML = estado.series.map((s) => `<option value="${esc(s)}" ${s === estado.serie ? 'selected' : ''}>${esc(s)} ano</option>`).join('');
       $('pendentes').innerHTML = estado.questionarios.length
         ? estado.questionarios.map((q) => `
-            <div class="pendente">
+            <div class="pendente ${q.cor ? 'cor-' + esc(q.cor) : ''}">
               <div style="flex:1"><strong>${esc(q.titulo)}</strong><div class="suave pequeno">${q.total} questões · corrigido na hora, nada é gravado</div></div>
               <button class="btn primario" data-abrir="${esc(q.id)}">Responder</button>
             </div>`).join('')
         : `<p class="vazio" style="padding:8px 0">Nenhum questionário aberto para o ${esc(estado.serie)} ano.</p>`;
       $('tdas').innerHTML = estado.tdas.length
         ? estado.tdas.map((t) => `
-            <div class="pendente">
+            <div class="pendente ${t.cor ? 'cor-' + esc(t.cor) : ''}">
               <div style="flex:1"><strong>${esc(t.titulo)}</strong><div class="suave pequeno">${t.modo === 'grupo' ? 'Em grupo' : 'Individual'} · a entrega não é gravada</div></div>
               <button class="btn primario" data-tda="${esc(t.id)}">Fazer</button>
             </div>`).join('')

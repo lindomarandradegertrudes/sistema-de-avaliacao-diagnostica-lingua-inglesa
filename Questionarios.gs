@@ -22,6 +22,9 @@ function serieDaTurma_(turma) {
   return t ? t.serie : '';
 }
 
+/** Cores suaves que o professor pode escolher para cada TDA/questionário (fundo na lista do professor e do aluno). */
+const CORES_QUESTIONARIO = ['azul', 'verde', 'amarelo', 'laranja', 'rosa', 'lilas', 'ciano', 'cinza'];
+
 function lerQuestionarios_() {
   // Acrescenta no cabeçalho da planilha as colunas novas (ex.: tempo_min) na primeira leitura.
   prepararAba_('Questionarios');
@@ -38,6 +41,7 @@ function lerQuestionarios_() {
       // Vazio (atividades antigas) = monitorada; só 'NÃO' desliga o monitoramento de saídas da tela.
       monitorar: String(q.monitorar || '').toUpperCase().replace('NAO', 'NÃO') !== 'NÃO',
       tempo: Math.max(0, Number(q.tempo_min) || 0),
+      cor: CORES_QUESTIONARIO.indexOf(String(q.cor || '')) !== -1 ? String(q.cor) : '',
       questoes: ehTda || !Array.isArray(dados) ? [] : dados,
       tda: ehTda && !Array.isArray(dados) ? dados : null,
     };
@@ -185,10 +189,10 @@ function pendentesDoAluno_(email, turma, tolerancia) {
   return lerQuestionarios_()
     .filter(function (q) { return q.tipo !== 'tda' && q.status === 'aberto' && q.serie === serie && respondidos.indexOf(q.id) === -1; })
     .map(function (q) {
-      if (!q.tempo) return { id: q.id, titulo: q.titulo, tipo: q.tipo, total: q.questoes.length, restanteMs: null, ate: '' };
+      if (!q.tempo) return { id: q.id, titulo: q.titulo, tipo: q.tipo, cor: q.cor, total: q.questoes.length, restanteMs: null, ate: '' };
       const a = aberturas[q.id + '|' + turma];
       if (!a || a.aberto_ate + (tolerancia || 0) <= agora) return null;
-      return { id: q.id, titulo: q.titulo, tipo: q.tipo, total: q.questoes.length, restanteMs: Math.max(0, a.aberto_ate - agora),
+      return { id: q.id, titulo: q.titulo, tipo: q.tipo, cor: q.cor, total: q.questoes.length, restanteMs: Math.max(0, a.aberto_ate - agora),
         ate: Utilities.formatDate(new Date(a.aberto_ate), FUSO, 'HH:mm') };
     })
     .filter(Boolean);
@@ -295,6 +299,8 @@ function profSalvarQuestionario(dados) {
   if (json.length > 49000) throw new Error('Conteúdo grande demais para a planilha. Reduza os textos ou divida em dois.');
 
   const monitorar = dados.monitorar === false ? 'NÃO' : 'SIM';
+  // Cor na lista: vazia = sem cor; ao editar sem informar, mantém a atual.
+  const corInformada = dados.cor === undefined ? null : (CORES_QUESTIONARIO.indexOf(String(dados.cor)) !== -1 ? String(dados.cor) : '');
   const tempoInformado = dados.tempo == null || dados.tempo === '' ? null : Math.min(Math.max(Math.round(Number(dados.tempo)) || 0, 0), TEMPO_MAXIMO_MIN);
   let id = String(dados.id || '');
   comTrava_(function () {
@@ -304,7 +310,7 @@ function profSalvarQuestionario(dados) {
       aba.appendRow(linhaDe_('Questionarios', {
         id: id, tipo: dados.tipo, serie: dados.serie, mes: "'" + mes, titulo: titulo,
         conteudo: String(dados.conteudo || ''), questoes_json: json, status: 'rascunho', form_id: '', criado_em: new Date(),
-        monitorar: monitorar, tempo_min: tempoInformado == null ? TEMPO_PADRAO_MIN : tempoInformado,
+        monitorar: monitorar, tempo_min: tempoInformado == null ? TEMPO_PADRAO_MIN : tempoInformado, cor: corInformada || '',
       }));
       return;
     }
@@ -326,6 +332,7 @@ function profSalvarQuestionario(dados) {
       id: id, tipo: dados.tipo, serie: dados.serie, mes: "'" + mes, titulo: titulo,
       conteudo: String(dados.conteudo || ''), questoes_json: json, status: atual.status, form_id: '', criado_em: aba.getRange(atual._linha, 10).getValue(),
       monitorar: monitorar, tempo_min: tempoInformado == null ? atual.tempo : tempoInformado,
+      cor: corInformada == null ? atual.cor : corInformada,
     });
     aba.getRange(atual._linha, 1, 1, linha.length).setValues([linha]);
   });

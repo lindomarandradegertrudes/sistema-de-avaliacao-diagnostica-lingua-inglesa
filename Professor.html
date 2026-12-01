@@ -130,6 +130,11 @@
       <div id="q-lista" class="pilha">
         <div class="linha">
           <select id="q-filtro-serie"></select>
+          <select id="q-filtro-tipo" style="width:auto" title="Mostrar só TDAs ou só questionários">
+            <option value="">TDAs e questionários</option>
+            <option value="tda">Só TDAs</option>
+            <option value="questionario">Só questionários</option>
+          </select>
           <span class="espaco"></span>
           <button class="btn" id="q-importar">Importar JSON</button>
           <button class="btn primario" id="q-novo">+ Novo questionário</button>
@@ -163,6 +168,18 @@
           </div>
           <div class="grade-2" style="margin-top:14px">
             <div class="campo"><label for="ed-mes">Mês de referência</label><input id="ed-mes" type="month"></div>
+            <div class="campo"><label>Cor na lista <span class="suave pequeno">(fundo na sua lista e na do aluno)</span></label>
+              <div class="paleta-cores" id="ed-cor">
+                <label title="Sem cor"><input type="radio" name="ed-cor" value=""><span>✕</span></label>
+                <label title="Azul"><input type="radio" name="ed-cor" value="azul"><span class="cor-azul"></span></label>
+                <label title="Verde"><input type="radio" name="ed-cor" value="verde"><span class="cor-verde"></span></label>
+                <label title="Amarelo"><input type="radio" name="ed-cor" value="amarelo"><span class="cor-amarelo"></span></label>
+                <label title="Laranja"><input type="radio" name="ed-cor" value="laranja"><span class="cor-laranja"></span></label>
+                <label title="Rosa"><input type="radio" name="ed-cor" value="rosa"><span class="cor-rosa"></span></label>
+                <label title="Lilás"><input type="radio" name="ed-cor" value="lilas"><span class="cor-lilas"></span></label>
+                <label title="Ciano"><input type="radio" name="ed-cor" value="ciano"><span class="cor-ciano"></span></label>
+                <label title="Cinza"><input type="radio" name="ed-cor" value="cinza"><span class="cor-cinza"></span></label>
+              </div></div>
             <div class="campo so-questionario"><label for="ed-qtd">Quantidade de questões (para a IA)</label><input id="ed-qtd" type="number" min="3" max="25" value="10"></div>
             <div class="campo so-tda" hidden><label for="ed-tda-modo">Como a TDA será feita</label>
               <select id="ed-tda-modo"><option value="individual">Individual</option><option value="grupo">Em grupo (grupos do mês)</option></select></div>
@@ -546,7 +563,9 @@
 
     function renderQuestionarios() {
       const serie = $('q-filtro-serie').value;
-      const lista = estado.questionarios.filter((q) => !serie || q.serie === serie);
+      const tipo = $('q-filtro-tipo').value;
+      const lista = estado.questionarios.filter((q) => (!serie || q.serie === serie)
+        && (!tipo || (tipo === 'tda' ? q.tipo === 'tda' : q.tipo !== 'tda')));
       $('q-tabela').innerHTML = lista.length ? lista.map((q) => {
         const acaoStatus = q.status === 'rascunho' ? ['aberto', 'Liberar para alunos']
           : q.status === 'aberto' ? ['encerrado', 'Encerrar'] : ['aberto', 'Reabrir'];
@@ -555,7 +574,7 @@
         const abertas = comTempo ? (q.turmas || []).filter((t) => t.aberta) : [];
         const situacaoTempo = comTempo ? `<div class="pequeno" style="margin-top:4px">⏱ ${q.tempo} min${abertas.length
           ? ' · ' + abertas.map((t) => `<strong style="color:#2b8a3e">🟢 ${esc(t.turma)} até ${esc(t.ate)}</strong>`).join(' · ') : ' · nenhuma turma aberta agora'}</div>` : '';
-        return `<tr>
+        return `<tr class="${q.cor ? 'cor-' + esc(q.cor) : ''}">
           <td><strong>${esc(q.titulo)}</strong><div class="suave pequeno">${q.tipo === 'tda' ? (q.tda && q.tda.modo === 'grupo' ? 'em grupo' : 'individual') + ' · rubrica com ' + (q.tda ? q.tda.rubrica.length : 0) + ' critérios' : q.questoes.length + ' questões'}${q.monitorar === false ? ' · <span title="O aluno pode usar outros sites, sem aviso nem registro">sem monitoramento de tela</span>' : ''}</div></td>
           <td>${esc(q.serie)}</td>
           <td>${TIPOS[q.tipo] || esc(q.tipo)}</td>
@@ -571,9 +590,15 @@
             <button class="btn mini perigo" data-acao="excluir" data-id="${q.id}">Excluir</button>
           </div></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="7" class="vazio">Nenhum questionário ainda. Crie um novo ou importe um JSON.</td></tr>';
+      }).join('') : `<tr><td colspan="7" class="vazio">${estado.questionarios.length ? 'Nada para mostrar com estes filtros.' : 'Nenhum questionário ainda. Crie um novo ou importe um JSON.'}</td></tr>`;
     }
     $('q-filtro-serie').addEventListener('change', renderQuestionarios);
+    // Filtro de tipo: lembrado neste navegador.
+    try { $('q-filtro-tipo').value = localStorage.getItem('filtroTipoQuestionarios') || ''; } catch (e) { /* sem armazenamento */ }
+    $('q-filtro-tipo').addEventListener('change', () => {
+      try { localStorage.setItem('filtroTipoQuestionarios', $('q-filtro-tipo').value); } catch (e) { /* sem armazenamento */ }
+      renderQuestionarios();
+    });
 
     $('q-tabela').addEventListener('click', async (ev) => {
       const b = ev.target.closest('button[data-acao]');
@@ -711,6 +736,8 @@
       $('ed-conteudo').value = q ? q.conteudo : '';
       $('ed-monitorar').checked = q ? q.monitorar !== false : true;
       $('ed-tempo').value = q ? (q.tempo || 0) : 60;
+      const corAtual = q ? (q.cor || '') : '';
+      document.querySelectorAll('#ed-cor input').forEach((r) => (r.checked = r.value === corAtual));
       $('ed-qtd').value = q && q.tipo === 'diagnostico' ? 15 : 10;
       $('ed-ia-status').textContent = '';
       preencherTdaEditor(q && q.tda ? q.tda : null);
@@ -787,6 +814,7 @@
         tda: $('ed-tipo').value === 'tda' ? lerTdaEditor() : null,
         monitorar: $('ed-monitorar').checked,
         tempo: Number($('ed-tempo').value || 0),
+        cor: (document.querySelector('#ed-cor input:checked') || { value: '' }).value,
       };
     }
 
