@@ -39,6 +39,36 @@
   </div>
   <div class="cartao pilha">
     <div class="linha">
+      <h2 style="margin:0">🧩 Habilidades da série</h2>
+      <span class="espaco"></span>
+      <select id="hx-serie" style="width:auto">
+        <option value="">Escolha a série…</option>
+        <option value="6º">6º ano</option><option value="7º">7º ano</option><option value="8º">8º ano</option><option value="9º">9º ano</option>
+      </select>
+    </div>
+    <p class="suave pequeno" style="margin:0">
+      O catálogo traz as habilidades do Mapa já cadastradas. Crie as que faltarem (ex.: as de fevereiro): elas aparecem no editor da TDA, na recuperação,
+      no Meu reforço, nas fichas e na correção com IA. As <strong>palavras-chave</strong> (opcional) ligam questões e exercícios à habilidade
+      (ex.: <code>should, shouldn't, advice</code>); sem elas, vale o nome.
+    </p>
+    <div id="hx-lista"></div>
+    <div id="hx-material" class="pilha" hidden>
+      <p class="suave pequeno" style="margin:0">📋 <strong>Material para a recuperação e o Meu reforço:</strong> clique em "📋 Pedido" na habilidade, cole numa conversa NOVA do
+        <a href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai</a>, copie a resposta inteira e importe aqui. A ficha entra na hora (dá para editar abaixo, em 📖 Fichas);
+        os exercícios entram <strong>ocultos</strong>: confira e clique em <strong>✅ Liberar</strong> para irem aos treinos.</p>
+      <textarea id="hx-pedido" rows="3" readonly hidden></textarea>
+      <textarea id="hx-resposta" rows="3" placeholder="Cole aqui a resposta inteira do claude.ai e clique em Importar material."></textarea>
+      <div class="linha" style="gap:8px"><button class="btn primario" type="button" id="hx-importar">Importar material</button><span id="hx-aviso" class="pequeno"></span></div>
+    </div>
+    <form id="hx-form" class="linha" style="gap:6px;flex-wrap:wrap" hidden>
+      <input id="hx-nome" placeholder="Nome (ex.: Should / shouldn't)" style="width:240px" required>
+      <input id="hx-codigo" placeholder="Código BNCC (opcional)" style="width:170px">
+      <input id="hx-chaves" placeholder="Palavras-chave, separadas por vírgula (opcional)" style="flex:1;min-width:240px">
+      <button class="btn primario" type="submit">+ Criar habilidade</button>
+    </form>
+  </div>
+  <div class="cartao pilha">
+    <div class="linha">
       <h2 style="margin:0">📖 Fichas teóricas (Meu reforço)</h2>
       <span class="espaco"></span>
       <select id="fic-serie" style="width:auto">
@@ -203,7 +233,93 @@
     };
   }
 
+  // ---------- 🧩 Habilidades da série (catálogo + criadas pelo professor) ----------
+  const hx = { catalogo: null, material: null, pedidos: {} };
+  function renderHabExtras() {
+    const lista = hx.material || [];
+    $('hx-lista').innerHTML = `<div class="tabela-rolagem"><table class="pequeno"><thead><tr><th>Habilidade</th><th>Código</th><th>📖 Ficha</th><th>🧩 Exercícios de treino</th><th></th></tr></thead><tbody>
+      ${lista.map((h) => `<tr><td>${esc(h.nome)}${h.extra ? ' <span class="suave" title="Criada por você">✏️</span>' : ''}${h.extra && h.chaves ? `<div class="suave">🔑 ${esc(h.chaves)}</div>` : ''}</td>
+        <td>${esc(h.codigo || '—')}</td>
+        <td>${h.ficha ? '✅' : '<span style="color:#c92a2a">falta</span>'}</td>
+        <td>${h.exercicios >= 2 ? `✅ ${h.exercicios}` : `<span style="color:#c92a2a">${h.exercicios || 'nenhum'}</span>`}${h.ocultos ? ` · <span style="color:#e67700">${h.ocultos} oculto(s)</span>` : ''}</td>
+        <td style="white-space:nowrap"><button class="btn mini" type="button" data-hx-pedido="${esc(h.id)}">${hx.pedidos[h.id] ? '👉 Copiar pedido' : '📋 Pedido'}</button>
+          ${h.ocultos ? `<button class="btn mini primario" type="button" data-hx-liberar="${esc(h.id)}">✅ Liberar ${h.ocultos}</button>` : ''}
+          ${h.extra ? `<button class="btn mini perigo" type="button" data-hx-excluir="${esc(h.id)}">Excluir</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  async function carregarHabExtras() {
+    const serie = $('hx-serie').value;
+    $('hx-form').hidden = !serie;
+    $('hx-material').hidden = !serie;
+    if (!serie) { $('hx-lista').innerHTML = ''; return; }
+    $('hx-lista').innerHTML = '<p class="suave pequeno">Carregando…</p>';
+    hx.material = await chamar('profMaterialHabilidades', serie);
+    renderHabExtras();
+  }
+
   function configurarDificuldades() {
+    $('hx-serie').addEventListener('change', () => carregarHabExtras().catch(() => {}));
+    $('hx-importar').addEventListener('click', (ev) => {
+      const texto = $('hx-resposta').value.trim();
+      if (!texto) { avisar('Cole a resposta do claude.ai no campo.', true); return; }
+      comBotao(ev.target, async () => {
+        const r = await chamar('profImportarMaterialHabilidade', texto);
+        $('hx-resposta').value = '';
+        if ($('hx-serie').value !== r.serie) $('hx-serie').value = r.serie;
+        hx.material = r.material;
+        renderHabExtras();
+        $('hx-aviso').textContent = `✅ ${r.habilidade}: ${r.ficha ? 'ficha salva' : 'sem ficha nova'}${r.exercicios ? ' · ' + r.exercicios + ' exercício(s) importado(s), ocultos até você liberar' : ''}.`;
+        if ($('fic-serie').value === r.serie) carregarFichas();
+      });
+    });
+    $('hx-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      comBotao(ev.submitter, async () => {
+        const r = await chamar('profCriarHabilidade', { serie: $('hx-serie').value, nome: $('hx-nome').value, codigo: $('hx-codigo').value, chaves: $('hx-chaves').value });
+        hx.catalogo = r.catalogo;
+        if (typeof catalogoHabTda !== 'undefined') catalogoHabTda = r.catalogo;
+        $('hx-nome').value = ''; $('hx-codigo').value = ''; $('hx-chaves').value = '';
+        await carregarHabExtras();
+        avisar('Habilidade criada.');
+      });
+    });
+    $('hx-lista').addEventListener('click', (ev) => {
+      // Pedido: buscado no 1º clique e copiado no 2º (o Chrome só deixa copiar logo depois do clique).
+      const p = ev.target.closest('[data-hx-pedido]');
+      if (p) {
+        const id = p.dataset.hxPedido;
+        if (hx.pedidos[id]) {
+          const ok = copiarTextoTda(hx.pedidos[id], $('hx-pedido'));
+          avisar(ok ? 'Pedido copiado. Cole numa conversa NOVA do claude.ai (Ctrl+V) e importe a resposta aqui.' : 'O pedido está selecionado abaixo: copie com Ctrl+C.');
+          return;
+        }
+        comBotao(p, async () => {
+          hx.pedidos[id] = await chamar('profPedidoMaterialHabilidade', id);
+          $('hx-pedido').hidden = false; $('hx-pedido').value = hx.pedidos[id];
+          renderHabExtras();
+          avisar('Pedido pronto. Clique em "👉 Copiar pedido".');
+        });
+        return;
+      }
+      const lib = ev.target.closest('[data-hx-liberar]');
+      if (lib) {
+        comBotao(lib, async () => {
+          hx.material = await chamar('profLiberarMaterialHabilidade', lib.dataset.hxLiberar, true);
+          renderHabExtras();
+          avisar('Exercícios liberados: já entram nos treinos da recuperação e do Meu reforço.');
+        });
+        return;
+      }
+      const b = ev.target.closest('[data-hx-excluir]');
+      if (!b) return;
+      if (!confirm('Excluir esta habilidade? Ela sai das listas (as fichas e notas já registradas ficam guardadas).')) return;
+      comBotao(b, async () => {
+        hx.catalogo = await chamar('profExcluirHabilidade', b.dataset.hxExcluir);
+        if (typeof catalogoHabTda !== 'undefined') catalogoHabTda = hx.catalogo;
+        await carregarHabExtras();
+        avisar('Habilidade excluída.');
+      });
+    });
     $('fic-serie').addEventListener('change', carregarFichas);
     $('fic-opcoes').addEventListener('input', () => atualizarOpcoesCorreta(Number($('fic-correta').value)));
     $('fic-lista').addEventListener('click', (ev) => {

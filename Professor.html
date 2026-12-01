@@ -648,10 +648,12 @@
       const texto = $('json-texto').value.trim();
       if (modoJson === 'lista') {
         comBotao(ev.submitter, async () => {
-          const n = await chamar('profImportarQuestionarios', texto);
+          const r = await chamar('profImportarQuestionarios', texto);
+          const n = typeof r === 'number' ? r : r.importados;
           $('modal-json').close();
           await recarregarQuestionarios();
           avisar(n + (n === 1 ? ' questionário importado' : ' questionários importados') + ' como rascunho.');
+          if (r && r.avisos && r.avisos.length) alert('Importação: habilidades\n\n• ' + r.avisos.join('\n• '));
         });
         return;
       }

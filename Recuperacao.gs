@@ -13,7 +13,7 @@ function profHabilidadesTda() {
   exigirProfessor_();
   const res = {};
   SERIES.forEach(function (s) {
-    res[s] = (HABILIDADES[s] || []).map(function (h) { return { id: h.id, nome: h.nome, codigo: h.codigo }; });
+    res[s] = (HABILIDADES[s] || []).map(function (h) { return { id: h.id, nome: h.nome, codigo: h.codigo, extra: !!h.extra, chaves: h.extra ? h.chaves.join(', ') : '' }; });
   });
   return res;
 }

@@ -187,11 +187,18 @@
       try { catalogoHabTda = await chamar('profHabilidadesTda'); } catch (e) { caixa.textContent = e.message; return; }
     }
     const lista = catalogoHabTda[$('ed-serie').value] || [];
-    caixa.innerHTML = lista.length ? lista.map((h) => `
+    caixa.innerHTML = (lista.length ? lista.map((h) => `
       <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:2px 14px 2px 0">
         <input type="checkbox" data-hab-tda="${esc(h.id)}" style="width:auto" ${marcadas.indexOf(h.id) !== -1 ? 'checked' : ''}>
-        ${esc(h.nome)} <span class="suave">${esc(h.codigo || '')}</span></label>`).join('')
-      : '<span class="suave">Escolha a série para ver as habilidades.</span>';
+        ${esc(h.nome)} <span class="suave">${esc(h.codigo || '')}</span>${h.extra ? ' <span class="suave" title="Criada por você">✏️</span>' : ''}</label>`).join('')
+      : '<span class="suave">Escolha a série para ver as habilidades.</span>') +
+      ($('ed-serie').value ? `<div class="linha" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+        <button class="btn mini" type="button" id="hab-nova-abrir">+ Nova habilidade</button>
+        <span id="hab-nova" class="linha" style="gap:6px;flex-wrap:wrap" hidden>
+          <input id="hab-nova-nome" placeholder="Nome (ex.: Should / shouldn't)" style="width:240px">
+          <input id="hab-nova-codigo" placeholder="Código BNCC (opcional)" style="width:180px">
+          <button class="btn mini primario" type="button" id="hab-nova-salvar">Criar</button>
+        </span></div>` : '');
   }
 
   function lerHabilidadesTda() {
@@ -524,6 +531,9 @@
         fecha sozinha em 1 hora ou quando você clicar em "Encerrar". Prevalece a maior nota entre a TDA, a reescrita e a recuperação.</p>
       <p class="pequeno" style="margin:0 0 10px">${habs.length ? '📚 Habilidades: ' + habs.map(esc).join(' · ')
         : '⚠️ Marque no editor da TDA as habilidades que ela cobra antes de indicar alunos.'}</p>
+      ${(d.materialRec || []).filter((m) => !m.ficha || m.exercicios < 2).map((m) => `<p class="pequeno" style="margin:0 0 6px;color:#c92a2a">⚠️ <strong>${esc(m.nome)}</strong>:
+        ${!m.ficha ? 'sem 📖 ficha' : ''}${!m.ficha && m.exercicios < 2 ? ' e ' : ''}${m.exercicios < 2 ? `${m.exercicios ? 'só ' + m.exercicios + ' exercício de treino' : 'sem exercícios de treino'}${m.ocultos ? ` (${m.ocultos} importado(s), falta liberar)` : ''}` : ''}.
+        Gere em <strong>Habilidades › 🧩 Habilidades da série › 📋 Pedido</strong>; sem exercícios, o treino desta habilidade não abre para o aluno.</p>`).join('')}
       <div class="pequeno" style="margin:0 0 12px;padding:10px 12px;border:1px dashed #adb5bd;border-radius:8px">
         <strong>📦 Pacote de recuperação</strong> (as 10 atividades que valem nota):
         ${pac ? `✅ ${pac.questoes} questões · ${esc(pac.criado_em)} · cada aluno recebe 10 sorteadas, com as opções embaralhadas.`
@@ -867,6 +877,21 @@
 
   function configurarTda() {
     configurarReescritaProf();
+    // "+ Nova habilidade" no editor da TDA: cria na série da TDA e já marca (se houver lugar entre as 3).
+    $('ed-tda-habilidades').addEventListener('click', (ev) => {
+      if (ev.target.id === 'hab-nova-abrir') { $('hab-nova').hidden = false; $('hab-nova-nome').focus(); return; }
+      if (ev.target.id !== 'hab-nova-salvar') return;
+      const nome = $('hab-nova-nome').value.trim();
+      if (!nome) { avisar('Dê um nome à habilidade.', true); return; }
+      const marcadas = lerHabilidadesTda();
+      comBotao(ev.target, async () => {
+        const r = await chamar('profCriarHabilidade', { serie: $('ed-serie').value, nome, codigo: $('hab-nova-codigo').value });
+        catalogoHabTda = r.catalogo;
+        const cabe = marcadas.length < 3 && marcadas.indexOf(r.id) === -1;
+        renderHabilidadesTda(cabe ? marcadas.concat(r.id) : marcadas);
+        avisar(cabe ? 'Habilidade criada e marcada.' : 'Habilidade criada (já há 3 marcadas).');
+      });
+    });
     $('ed-tipo').addEventListener('change', aplicarTipoEditor);
     $('ed-tda-add').addEventListener('click', () => {
       renderRubricaEditor([...lerRubricaEditor(), { criterio: '', n4: '', n3: '', n2: '', n1: '' }]);

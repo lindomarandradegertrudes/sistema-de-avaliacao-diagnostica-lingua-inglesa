@@ -350,16 +350,21 @@ function profImportarQuestionarios(texto) {
   const ultimaPorSerieMes = {};
   lista.filter(ehItemTda).forEach(function (q) { ultimaPorSerieMes[q.serie + '|' + (q.mes || '')] = q; });
   lista = lista.filter(function (q) { return !ehItemTda(q) || ultimaPorSerieMes[q.serie + '|' + (q.mes || '')] === q; });
+  const avisos = [];
   const ids = lista.map(function (q, i) {
     const n = 'Item ' + (i + 1) + ': ';
     if (!q) throw new Error(n + 'vazio.');
     const ehTda = q.tipo === 'tda' || Array.isArray(q.rubrica);
     if (ehTda) {
       if (SERIES.indexOf(q.serie) === -1) throw new Error(n + 'informe a "serie" da TDA (ex.: "7º").');
+      // Habilidades no JSON (do planejamento): já entram marcadas; as que não existem são criadas.
+      const habs = resolverHabilidadesJson_(q.serie, q.habilidades);
+      habs.avisos.forEach(function (a) { avisos.push((q.titulo || 'TDA') + ': ' + a); });
       return profSalvarQuestionario({
         tipo: 'tda', serie: q.serie, mes: q.mes, titulo: q.titulo || 'TDA importada', conteudo: q.conteudo || '',
         monitorar: q.monitorar !== false,
-        tda: { modo: q.modo, situacao: q.situacao, produto: q.produto, tarefas: q.tarefas, criterios: q.criterios, rubrica: q.rubrica },
+        tda: { modo: q.modo, situacao: q.situacao, produto: q.produto, tarefas: q.tarefas, criterios: q.criterios, rubrica: q.rubrica,
+          habilidades: habs.ids },
       });
     }
     if (!Array.isArray(q.questoes)) throw new Error(n + 'não encontrei a lista "questoes".');
@@ -369,7 +374,7 @@ function profImportarQuestionarios(texto) {
       conteudo: q.conteudo || '', questoes: q.questoes, monitorar: q.monitorar !== false,
     });
   });
-  return ids.length;
+  return avisos.length ? { importados: ids.length, avisos: avisos } : ids.length;
 }
 
 function profAlterarStatus(id, status) {

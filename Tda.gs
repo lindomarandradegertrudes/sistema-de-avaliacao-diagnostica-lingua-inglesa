@@ -506,6 +506,9 @@ function profTdaResultados_(id) {
     aberturasReescrita: aberturasReescritaDaTda_(q),
     pacoteRec: (function (p) { return p ? { questoes: p.itens.length, criado_em: p.criado_em } : null; })(lerPacoteRec_(id)),
     habilidades: (q.tda.habilidades || []).map(nomeHabilidade_),
+    // Material das habilidades da TDA: sem ficha ou com menos de 2 exercícios liberados, o treino da recuperação não monta.
+    materialRec: (q.tda.habilidades || []).length ? materialDaSerie_(q.serie).filter(function (m) { return q.tda.habilidades.indexOf(m.id) !== -1; })
+      .map(function (m) { return { nome: m.nome, ficha: m.ficha, exercicios: m.exercicios, ocultos: m.ocultos }; }) : [],
   };
 }
 

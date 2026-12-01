@@ -24,6 +24,7 @@ const CABECALHOS = {
   Ciclos: ['id', 'turma', 'serie', 'mes', 'titulo', 'missoes_json', 'prazo', 'status', 'extensoes_json', 'criado_em', 'fechado_em', 'reforco', 'reforcos_json'],
   Jogadas: ['id', 'caso_id', 'email', 'turma', 'numero', 'status', 'pontos', 'total', 'estado_json', 'final_texto', 'final_feedback', 'iniciado_em', 'atualizado_em', 'concluido_em'],
   Fichas: ['hab_id', 'ficha_json', 'atualizado_em'],
+  HabilidadesExtras: ['id', 'serie', 'nome', 'codigo', 'chaves', 'criado_em'],
   FichasLidas: ['email', 'hab_id', 'lida_em'],
   Recuperacoes: ['questionario_id', 'email', 'turma', 'indicado_em', 'liberado_ate', 'dados_json', 'atualizado_em'],
   PacotesRec: ['questionario_id', 'itens_json', 'criado_em'],
@@ -220,7 +221,7 @@ function aba_(nome) {
 // Busca por id que não acha no cache (ex.: treino recém-criado) relê a planilha antes de dar erro.
 // ============================================================
 
-const ABAS_EM_CACHE_ = { Casos: true, Questionarios: true, Turmas: true, Alunos: true, Config: true, Ciclos: true, Fichas: true };
+const ABAS_EM_CACHE_ = { Casos: true, Questionarios: true, Turmas: true, Alunos: true, Config: true, Ciclos: true, Fichas: true, HabilidadesExtras: true };
 const CACHE_ABAS_SEG = 60;
 const PARTE_CACHE_ = 90000;
 var MEMO_TABELAS_ = {};
