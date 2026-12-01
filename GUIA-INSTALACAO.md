@@ -19,25 +19,56 @@ Faça tudo com a sua **conta institucional**.
 
 | Arquivo | Linhas | Arquivo | Linhas | Arquivo | Linhas |
 |---|---|---|---|---|---|
-| Aluno.html | 1645 | Desempenho.gs | 114 | ProfRelatorios.html | 316 |
-| AlunoTeste.gs | 104 | Diarias.gs | 428 | ProfTda.html | 1145 |
-| Caso.html | 14 | Dificuldades.gs | 277 | Professor.html | 1094 |
-| CasoEstilo.html | 257 | Estilo.html | 95 | Questionarios.gs | 621 |
-| CasoMotor.html | 889 | Fichas.gs | 444 | Recuperacao.gs | 769 |
-| Casos.gs | 949 | Gerador.gs | 621 | Reescrita.gs | 318 |
-| CasosAno.gs | 396 | Grupos.gs | 131 | Relatorios.gs | 219 |
-| CasosAno6.gs | 579 | Habilidades.gs | 109 | RelatoriosJogos.gs | 481 |
-| CasosAno7.gs | 550 | Manual.html | 466 | Tda.gs | 669 |
-| CasosAno8.gs | 540 | Medicao.html | 60 | Teste.gs | 222 |
-| CasosAno9.gs | 561 | ProfAlunoTeste.html | 87 | | |
-| CasosBase.gs | 762 | ProfDesempenho.html | 101 | | |
-| CasosPadrao.gs | 287 | ProfDiarias.html | 355 | | |
-| Ciclos.gs | 329 | ProfDificuldades.html | 236 | | |
-| Codigo.gs | 670 | ProfGrupos.html | 279 | | |
-| CorrecaoIa.gs | 333 | ProfJogos.html | 641 | | |
-| | | ProfRelJogos.html | 335 | | |
+| Aluno.html | 1645 | CorrecaoIa.gs | 333 | ProfGrupos.html | 279 |
+| AlunoTeste.gs | 104 | Desempenho.gs | 116 | ProfJogos.html | 641 |
+| Caso.html | 14 | Diarias.gs | 428 | ProfRelJogos.html | 335 |
+| CasoEstilo.html | 257 | Dificuldades.gs | 277 | ProfRelatorios.html | 316 |
+| CasoMotor.html | 889 | Estilo.html | 95 | ProfTda.html | 1170 |
+| Casos.gs | 958 | Fichas.gs | 444 | Professor.html | 1100 |
+| CasosAno.gs | 396 | Gerador.gs | 621 | Questionarios.gs | 638 |
+| CasosAno6.gs | 579 | Grupos.gs | 131 | Recuperacao.gs | 772 |
+| CasosAno7.gs | 550 | Habilidades.gs | 368 | Reescrita.gs | 323 |
+| CasosAno8.gs | 540 | Manual.html | 466 | Relatorios.gs | 219 |
+| CasosAno9.gs | 561 | Medicao.html | 60 | RelatoriosJogos.gs | 481 |
+| CasosBase.gs | 762 | ProfAlunoTeste.html | 87 | Tda.gs | 677 |
+| CasosPadrao.gs | 287 | ProfDesempenho.html | 101 | Teste.gs | 222 |
+| Ciclos.gs | 329 | ProfDiarias.html | 355 |  |  |
+| Codigo.gs | 721 | ProfDificuldades.html | 352 |  |  |
 
 **Atualizando de uma versão bem antiga?** É mais simples trocar **todos** os arquivos da tabela e criar os que ainda não existem no editor (**+ > Script** para `.gs`, **+ > HTML** para `.html`, com o nome sem a extensão).
+
+---
+
+# 🧩 Habilidades novas, 📖 ficha e treinos pelo claude.ai (para 2027)
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Codigo`, `Habilidades`, `Questionarios`, `Recuperacao`, `Tda` | apague tudo e cole as novas versões (.gs) |
+| `Professor`, `ProfTda`, `ProfDificuldades` | apague tudo e cole as novas versões (.html) |
+
+## Como usar
+1. **Criar uma habilidade:** no editor da TDA, **+ Nova habilidade** (nome e código BNCC; já fica marcada), ou na aba **Habilidades › 🧩 Habilidades da série** (com palavras-chave opcionais, ex.: `should, advice`). Ela entra em todo o app: editor da TDA, recuperação, Meu reforço, fichas, correção com IA e relatórios. Só dá para excluir as criadas por você e não usadas em nenhuma TDA. A planilha ganha a aba **HabilidadesExtras**.
+2. **Ficha e exercícios:** na mesma tabela aparecem 📖 ficha (✅ / falta) e 🧩 exercícios de treino de cada habilidade. Clique em **📋 Pedido** e, de novo, em **👉 Copiar pedido**; cole numa conversa NOVA do claude.ai, copie a resposta inteira e clique em **Importar material**. A ficha entra na hora (dá para editar em 📖 Fichas); os 10 exercícios entram **ocultos** (dá para conferir em Jogos › Criar com IA, pacote "Study · …") até você clicar em **✅ Liberar**.
+3. **Recuperação:** a tabela da 2ª chance avisa em vermelho quando uma habilidade da TDA está sem ficha ou com menos de 2 exercícios liberados (sem exercícios, o treino dela não abre para o aluno).
+4. **Importar JSON:** a TDA pode trazer `"habilidades"` (id, nome ou código BNCC, ou `{ "codigo", "nome" }`); elas entram marcadas e as que não existem são criadas, com aviso.
+5. **Catálogo:** entraram 6º Imperative (EF06LI21) e Classroom language and greetings (EF06LI01); 7º Present continuous (review) e Bilingual dictionary. O catálogo já cobre todo o Mapa de Progressão 2026.
+6. **Planejamento mensal:** o plugin "Planejamento joinville ingles" (claude.ai, versão 15) passou a gerar o JSON das TDAs com as habilidades. O pacote fica em `Lindomar/Skills/planejamento-joinville-ingles.zip` (para reenviar no plugin, se precisar).
+
+---
+
+# 🛡️ Travamentos do armazenamento do Google e ajustes de tela
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Codigo`, `Casos`, `Ciclos`, `Tda`, `Questionarios`, `Recuperacao`, `Reescrita`, `Desempenho`, `CorrecaoIa`, `AlunoTeste` | apague tudo e cole as novas versões (.gs) |
+| `Aluno`, `Professor` | apague tudo e cole as novas versões (.html) |
+
+## O que muda
+1. **Sem esperas de ~2 minutos:** o app não lê mais o armazenamento do Google a cada clique (era ele que travava e falhava com **DEADLINE_EXCEEDED**). Se o Google falhar mesmo assim, a página abre (a medição conta como desligada).
+2. **Mais rápido:** cabeçalhos das abas conferidos a cada 6 h; indicar/liberar a 2ª chance e salvar correção leem cada aba uma vez.
+3. **Lista de TDAs do aluno:** o selo **🔁 2ª chance até HH:mm** só aparece na TDA com a 2ª chance liberada agora.
+4. **Lista de questionários:** os botões quebram em duas linhas (antes ficavam cortados).
+5. **Se aparecer "DEADLINE_EXCEEDED":** é falha do Google; espere alguns segundos e aperte F5. Nas **Execuções** do editor, falhas com duração **0 s** são do Google, antes do código do app.
 
 ---
 
