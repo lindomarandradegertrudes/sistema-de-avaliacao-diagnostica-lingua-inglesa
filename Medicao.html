@@ -55,6 +55,19 @@
       novo.semMensagem = true;
       return novo;
     }
-    return { iniciar: iniciar, medir: medir, carga: carga, erroClaro: erroClaro };
+    /* Ações que podem ser repetidas sem risco depois de uma queda de conexão: só leem, ou repetir não muda nada
+       (o cadeado leva um número de pedido e não cobra duas vezes). Gravações ficam de fora: o pedido pode ter chegado. */
+    var SEGURAS = /^(prof(Resumo|Listar\w+|Resultados\w*|TdaResultados|EntregaTda|VerRascunhoIa|VerPacoteRec|RespostasRecuperacao|HabilidadesTda|Fichas|FichaHabilidades|MapaTurma|MaterialHabilidades|PlanoVirada|InfoVirada|Desempenho|DiariasDados|PlanilhaDiarias|LinksAlunoTeste|Pedido\w+|MontarPedido|GeradorOpcoes|GruposResumo|GruposTurma|EvolucaoAluno|Rel\w+|RelatorioGeral|RelatorioRecuperacoes)|aluno(ObterEstado|MissoesPainel|AbrirTda|AbrirQuestionario|AbrirCaso|Manual|FichaHabilidade|MarcarFichasLidas|Verificar)|teste(ObterEstado|AbrirQuestionario|AbrirTda))$/;
+    /* Tentar de novo sozinho? Fila na trava: sempre (nada foi gravado). Queda de conexão ou DEADLINE: só nas ações seguras. */
+    function podeRepetir(fn, e) {
+      var msg = String((e && e.message) || '');
+      if (/bloqueio|lock/i.test(msg)) return true;
+      return !!((e && e.semMensagem) || /DEADLINE_EXCEEDED/.test(msg)) && SEGURAS.test(fn);
+    }
+    /* Espera antes de tentar de novo: trava = 1,5 a 5 s (espalha os alunos); conexão = 1,5 a 2,5 s. */
+    function pausa(e) {
+      return /bloqueio|lock/i.test(String((e && e.message) || '')) ? 1500 + Math.random() * 3500 : 1500 + Math.random() * 1000;
+    }
+    return { iniciar: iniciar, medir: medir, carga: carga, erroClaro: erroClaro, podeRepetir: podeRepetir, pausa: pausa };
   })();
 </script>

@@ -57,18 +57,67 @@ function prepararAba_(nome) {
 
 function lerCasos_() {
   prepararAba_('Casos');
-  return lerTabela_('Casos').map(function (c) {
-    let dados = {};
-    try { dados = JSON.parse(c.dados_json || '{}'); } catch (e) { /* caso corrompido: fica sem travas */ }
-    return {
-      // O mês vem do JSON: a planilha transforma "2026-10" em data.
-      _linha: c._linha, id: String(c.id), serie: String(c.serie), mes: String(dados.mes || c.mes), titulo: String(c.titulo),
-      status: String(c.status || 'rascunho'), dados: dados, criado_em: String(c.criado_em),
-    };
-  });
+  return lerTabela_('Casos').map(casoDaLinha_);
 }
 
+function casoDaLinha_(c) {
+  let dados = {};
+  try { dados = JSON.parse(c.dados_json || '{}'); } catch (e) { /* caso corrompido: fica sem travas */ }
+  return {
+    // O mês vem do JSON: a planilha transforma "2026-10" em data.
+    _linha: c._linha, id: String(c.id), serie: String(c.serie), mes: String(dados.mes || c.mes), titulo: String(c.titulo),
+    status: String(c.status || 'rascunho'), dados: dados, criado_em: String(c.criado_em),
+  };
+}
+
+/**
+ * Um caso pelo id. A aba Casos cresce com os treinos de cada aluno e pegar a cópia dela inteira custava ~0,6 s
+ * (ou ~1,7 s quando a cópia tinha sido descartada) a cada cadeado. Agora: cópia guardada SÓ deste caso (10 min;
+ * qualquer gravação na aba Casos a descarta) e, sem cópia, só a coluna de ids e a linha do caso.
+ * Dentro da trava ou depois de gravar a aba nesta ação, segue o caminho antigo (leitura completa e fresca).
+ */
 function buscarCaso_(id) {
+  id = String(id);
+  if (LEITURA_FRESCA_ || ESCRITAS_.Casos || MEMO_TABELAS_.Casos) return buscarCasoNaTabela_(id);
+  let cache = null, versao = '';
+  try { cache = CacheService.getScriptCache(); versao = cache.get('ver:Casos') || ''; } catch (e) { cache = null; }
+  const chave = ('caso:' + versao + ':' + id).slice(0, 240);
+  const t0 = Date.now();
+  if (cache) {
+    try {
+      const guardado = cache.get(chave);
+      if (guardado) { marcarTempo_('cache do caso', Date.now() - t0); return JSON.parse(guardado); }
+    } catch (e) { /* cópia ruim: lê a linha */ }
+  }
+  const c = lerUmCaso_(id);
+  if (!c) throw new Error('Caso não encontrado.');
+  if (cache) {
+    try {
+      const texto = JSON.stringify(c);
+      // Alguém gravou a aba enquanto a linha era lida: não guarda.
+      if (texto.length < 95000 && (cache.get('ver:Casos') || '') === versao) cache.put(chave, texto, CACHE_ABAS_SEG);
+    } catch (e) { /* sem cache: segue */ }
+  }
+  return c;
+}
+
+/** Lê só a coluna de ids e a linha do caso (como buscarJogada_). */
+function lerUmCaso_(id) {
+  const aba = prepararAba_('Casos');
+  const t0 = Date.now();
+  const n = aba.getLastRow() - 1;
+  if (n < 1) return null;
+  const i = aba.getRange(2, 1, n, 1).getValues().map(function (l) { return String(l[0]); }).indexOf(id);
+  if (i === -1) { marcarTempo_('ler um caso', Date.now() - t0); return null; }
+  const cab = CABECALHOS.Casos;
+  const v = aba.getRange(i + 2, 1, 1, cab.length).getValues()[0];
+  marcarTempo_('ler um caso', Date.now() - t0);
+  const o = { _linha: i + 2 };
+  cab.forEach(function (c, k) { o[c] = v[k] instanceof Date ? Utilities.formatDate(v[k], FUSO, 'dd/MM/yyyy HH:mm') : v[k]; });
+  return casoDaLinha_(o);
+}
+
+function buscarCasoNaTabela_(id) {
   const achar = function () { return lerCasos_().filter(function (x) { return x.id === String(id); })[0]; };
   let c = achar();
   if (!c) { invalidarCacheAba_('Casos'); c = achar(); } // recém-criado (treino, reforço): relê a planilha
@@ -614,15 +663,19 @@ function comTravaDoUsuario_(fn) {
 
 /** Confere um cadeado. Resposta incompleta não custa pontos. */
 /** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
-function alunoVerificar(jogadaId, indice, respostas) {
-  return comTempos_(function () { return alunoVerificarMedido_(jogadaId, indice, respostas); });
+function alunoVerificar(jogadaId, indice, respostas, pedido) {
+  return comTempos_(function () { return alunoVerificarMedido_(jogadaId, indice, respostas, pedido); });
 }
 
-function alunoVerificarMedido_(jogadaId, indice, respostas) {
+function alunoVerificarMedido_(jogadaId, indice, respostas, pedido) {
   return comTravaDoUsuario_(function () {
     const x = minhaJogada_(jogadaId);
     const j = x.j, caso = x.caso, eu = x.eu;
     indice = Number(indice);
+    // Mesmo pedido chegando de novo (o navegador repetiu depois de uma queda de conexão): devolve o resultado já gravado, sem cobrar outra vez.
+    pedido = pedido ? String(pedido).slice(0, 40) : '';
+    const ultimo = j.estado.ultimoPedido;
+    if (pedido && ultimo && ultimo.id === pedido) return { resultado: ultimo.resultado, msg: ultimo.msg || '', jogada: visaoJogada_(caso, j) };
     // Clique repetido (ou pedido repetido pela rede) num cadeado que já abriu: mostra o resultado, sem erro.
     const jaAberta = j.estado.travas[indice];
     if (indice < j.estado.atual && jaAberta && jaAberta.aberta) {
@@ -647,6 +700,7 @@ function alunoVerificarMedido_(jogadaId, indice, respostas) {
       else resultado = 'errado';
     }
     if (t.aberta) avancar_(j);
+    if (pedido) j.estado.ultimoPedido = { id: pedido, resultado: resultado, msg: r.msg || '' };
     gravarJogada_(j);
     if (j.status === 'concluido' && j.numero === 1 && !eu.professor && !eu.teste) {
       // A jogada já está gravada; se a nota do ciclo não puder ser atualizada agora (fila), ela é refeita no fechamento do ciclo.

@@ -68,7 +68,7 @@
           ${(l.motivos || []).length ? `<tr><td colspan="7" class="suave" style="padding-top:0;border-top:0">⚠️ Motivo dos erros: ${l.motivos.map(esc).join(' · ')}</td></tr>` : ''}
           ${(l.partes || []).length ? `<tr><td colspan="7" class="pequeno" style="padding-top:0;border-top:0">🔎 Por dentro (típico, em ${l.comPartes} vez(es)): ${l.partes.map((pt) =>
             `${esc(pt.nome)} <strong style="${pt.nome === 'total no servidor' ? '' : cor(pt.mediana)}">${seg(pt.mediana)}</strong>${pt.vezes > 1 ? ' (' + pt.vezes + '×)' : ''}`).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>`).join('') +
-      '<p class="suave pequeno">Verde: até 2 s · Laranja: 2 a 5 s · Vermelho: 5 s ou mais. "Fila" = vezes em que a ação esperou a trava do servidor e tentou de novo.<br>' +
+      '<p class="suave pequeno">Verde: até 2 s · Laranja: 2 a 5 s · Vermelho: 5 s ou mais. "Fila" = vezes em que a ação tentou de novo sozinha (trava do servidor ocupada ou queda de conexão).<br>' +
       '🔎 <strong>Por dentro</strong>: onde o servidor gastou o tempo. "ler X" = ler a aba X da planilha; "cache X" = pegar a cópia guardada; "total no servidor" = tudo o que o servidor fez. ' +
       'A diferença entre o tempo da ação e o total no servidor é a rede + o Google acordar o app.</p>';
   }

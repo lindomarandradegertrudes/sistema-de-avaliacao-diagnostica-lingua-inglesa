@@ -371,7 +371,7 @@
         if (fn === 'alunoObterEstado' || fn === 'alunoNovoReforco') args = [serieTeste];
         fn = MAPA_TESTE[fn];
       }
-      // Fila na trava do servidor ("Tempo limite do bloqueio"): nada foi gravado; espera um pouco e tenta de novo (até 3 vezes).
+      // Fila na trava do servidor ("Tempo limite do bloqueio") ou queda de conexão (esta só nas ações que só leem): tenta de novo, até 3 vezes.
       const executar = (ok, falha) => {
         const r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha);
         if (COMO) r.comoAlunoTeste(COMO, fn, args); else r[fn](...args);
@@ -379,9 +379,9 @@
       const tentar = (n, ctx) => new Promise(executar)
         .catch((e) => {
           e = Medicao.erroClaro(e); // sem mensagem (queda de conexão): texto claro em vez de "undefined"
-          if (n >= 3 || !/bloqueio|lock/i.test(String(e && e.message))) throw e;
+          if (n >= 3 || !Medicao.podeRepetir(fn, e)) throw e;
           ctx.tentativas = n + 1;
-          return new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 3500)).then(() => tentar(n + 1, ctx));
+          return new Promise((ok) => setTimeout(ok, Medicao.pausa(e))).then(() => tentar(n + 1, ctx));
         });
       // Cronometrada para a aba ⚡ Desempenho do professor.
       return Medicao.medir(fn, (ctx) => tentar(0, ctx));

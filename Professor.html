@@ -430,12 +430,17 @@
     const DIFS = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' };
 
     function chamar(fn, ...args) {
+      // Fila na trava ou queda de conexão (esta só nas ações que só leem): tenta de novo sozinho, até 3 vezes.
+      const tentar = (n, ctx) => new Promise((ok, falha) => {
+        google.script.run.withSuccessHandler(ok).withFailureHandler(falha)[fn](...args);
+      }).catch((e) => {
+        e = Medicao.erroClaro(e);
+        if (n >= 3 || !Medicao.podeRepetir(fn, e)) throw e;
+        ctx.tentativas = n + 1;
+        return new Promise((ok) => setTimeout(ok, Medicao.pausa(e))).then(() => tentar(n + 1, ctx));
+      });
       // Cronometrada para a aba ⚡ Desempenho.
-      return Medicao.medir(fn, () => new Promise((ok, falha) => {
-        google.script.run
-          .withSuccessHandler(ok)
-          .withFailureHandler((e) => { e = Medicao.erroClaro(e); avisar(e.message, true); falha(e); })[fn](...args);
-      }));
+      return Medicao.medir(fn, (ctx) => tentar(0, ctx)).catch((e) => { avisar(e.message, true); throw e; });
     }
 
     let temporizador;

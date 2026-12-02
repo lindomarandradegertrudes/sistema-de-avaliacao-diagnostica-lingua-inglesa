@@ -75,7 +75,7 @@
   var C = null, J = null, PROF = false, TESTE = false, PAT = null, TRI = null, CIC = null, REC = null, S = { tab: null, texto: {}, textoParte: {}, ajuda: false, resp: [], ocupado: false, concluidoAoAbrir: false };
   var $ = function (id) { return document.getElementById(id); };
 
-  /* Fila na trava do servidor ("Tempo limite do bloqueio"): nada foi gravado; espera um pouco e tenta de novo (até 3 vezes). */
+  /* Fila na trava do servidor ("Tempo limite do bloqueio") ou queda de conexão (esta só nas ações seguras): tenta de novo, até 3 vezes. */
   function chamar(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
     var tentar = function (n, ctx) {
@@ -84,9 +84,9 @@
         if (COMO) r.comoAlunoTeste(COMO, fn, args); else r[fn].apply(r, args);
       }).catch(function (e) {
         e = Medicao.erroClaro(e); /* sem mensagem (queda de conexão): texto claro */
-        if (n >= 3 || !/bloqueio|lock/i.test(String(e && e.message))) throw e;
+        if (n >= 3 || !Medicao.podeRepetir(fn, e)) throw e;
         ctx.tentativas = n + 1;
-        return new Promise(function (ok) { setTimeout(ok, 1500 + Math.random() * 3500); }).then(function () { return tentar(n + 1, ctx); });
+        return new Promise(function (ok) { setTimeout(ok, Medicao.pausa(e)); }).then(function () { return tentar(n + 1, ctx); });
       });
     };
     /* Cronometrada para a aba ⚡ Desempenho do professor. */
@@ -489,7 +489,9 @@
     if (S.ocupado) return;
     var i = J.atual;
     ocupar(true);
-    chamar('alunoVerificar', J.id, i, S.resp).then(function (r) {
+    /* Número do pedido: se a conexão cair e o pedido for repetido, o servidor não cobra o erro duas vezes. */
+    var pedido = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    chamar('alunoVerificar', J.id, i, S.resp, pedido).then(function (r) {
       J = r.jogada;
       ocupar(false);
       if (r.resultado === 'incompleto') { falar('bad', fmt(r.msg)); return; }
