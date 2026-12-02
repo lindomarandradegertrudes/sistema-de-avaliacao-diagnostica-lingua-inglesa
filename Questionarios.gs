@@ -279,7 +279,7 @@ function profListarQuestionarios_() {
     // Situação da abertura em cada turma da série (questionários com tempo).
     q.turmas = turmas.filter(function (t) { return t.serie === q.serie; }).map(function (t) {
       const a = aberturas[q.id + '|' + t.turma];
-      const aberta = !!(a && a.aberto_ate > agora);
+      const aberta = q.status === 'aberto' && !!(a && a.aberto_ate > agora);
       return { turma: t.turma, aberta: aberta, ate: aberta ? Utilities.formatDate(new Date(a.aberto_ate), FUSO, 'HH:mm') : '' };
     });
     return q;
@@ -390,6 +390,16 @@ function profAlterarStatus(id, status) {
   comTrava_(function () {
     const q = buscarQuestionario_(id);
     aba_('Questionarios').getRange(q._linha, CABECALHOS.Questionarios.indexOf('status') + 1).setValue(status);
+    // Encerrar tudo / voltar a rascunho: fecha também as turmas que ainda estavam com o tempo correndo
+    // (senão a lista mostrava "aberta até" e, ao reabrir uma turma, as outras voltavam junto).
+    if (status !== 'aberto') {
+      const aberturas = lerAberturas_();
+      const agora = Date.now();
+      const abertas = listarTurmas_()
+        .filter(function (t) { const a = aberturas[q.id + '|' + t.turma]; return t.serie === q.serie && a && a.aberto_ate > agora; })
+        .map(function (t) { return t.turma; });
+      if (abertas.length) gravarAberturas_(q.id, abertas, agora);
+    }
   });
   return profListarQuestionarios();
 }
