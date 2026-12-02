@@ -340,6 +340,13 @@
           <button class="btn primario" type="submit">Salvar chave</button>
         </div>
       </form>
+
+      <div class="cartao" id="cartao-virada">
+        <h2>📦 Virada de ano</h2>
+        <p class="suave pequeno">Passo 1: arquivar o ano. Cria no seu Drive (na mesma pasta da planilha do app) uma planilha nova com a cópia de todas as abas: alunos, notas, respostas, jogadas, grupos, recuperações, entregas… <strong>Nada muda no app</strong>: pode arquivar quantas vezes quiser. A virada em si (promover alunos e limpar o ano) virá nas próximas etapas e só será liberada com um arquivo feito nas últimas 24 horas.</p>
+        <p id="virada-situacao" class="pequeno">Carregando…</p>
+        <div class="rodape-modal"><button class="btn primario" type="button" id="virada-arquivar">📦 Arquivar o ano</button></div>
+      </div>
     </section>
   </main>
 
@@ -434,6 +441,7 @@
     function abrirAba(nome) {
       document.querySelectorAll('.abas button[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === nome));
       document.querySelectorAll('main > section').forEach((s) => (s.hidden = s.id !== 'aba-' + nome));
+      if (nome === 'config' && !estado.virada) carregarVirada();
     }
     document.querySelectorAll('.abas button[data-aba]').forEach((b) => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
 
@@ -1061,6 +1069,34 @@
         estado.alunos = await chamar('profListarAlunos');
         renderTudo();
         avisar('Configurações salvas.');
+      });
+    });
+
+    // ---------- Virada de ano (etapa 1: arquivar) ----------
+    function renderVirada() {
+      const v = estado.virada;
+      if (!v) return;
+      $('virada-arquivar').textContent = '📦 Arquivar ' + v.ano;
+      const a = v.arquivo;
+      $('virada-situacao').innerHTML = a
+        ? `Último arquivo: <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.nome)}</a> <span class="suave">(${a.abas} abas, ${a.linhas} linhas)</span>`
+        : '<span class="suave">Nenhum arquivo feito ainda.</span>';
+    }
+    async function carregarVirada() {
+      try { estado.virada = await chamar('profInfoVirada'); renderVirada(); }
+      catch (e) { $('virada-situacao').textContent = 'Não foi possível carregar.'; }
+    }
+    $('virada-arquivar').addEventListener('click', (ev) => {
+      const ano = estado.virada ? estado.virada.ano : '';
+      if (!confirm('Criar no Drive uma cópia de todas as abas (arquivo ' + ano + ')? Nada será apagado do app.')) return;
+      comBotao(ev.target, async () => {
+        $('virada-situacao').textContent = 'Copiando as abas… pode levar até 1 minuto.';
+        try {
+          const info = await chamar('profArquivarAno');
+          estado.virada = Object.assign({}, estado.virada, { arquivo: info });
+          renderVirada();
+          avisar('Arquivo criado no Drive.');
+        } catch (e) { renderVirada(); throw e; }
       });
     });
 
