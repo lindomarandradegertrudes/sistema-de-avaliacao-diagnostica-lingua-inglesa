@@ -16,7 +16,6 @@ Gerado em 08/10/2026 a partir dos históricos das duas sessões. Este arquivo n�
 - Ao instalar: apagar o arquivo inteiro no editor (Ctrl+A, Delete) antes de colar a versão nova. Colar por cima já causou erro de "declarado duas vezes".
 - Otimizações de desempenho: recusadas em outubro, depois **feitas a partir de 18/11** (itens 21, 25 e 26), sempre **medindo antes e depois** na aba ⚡ Desempenho.
 - Instruções de instalação: "clique dentro do código, Ctrl+A (tudo azul até a última linha), Delete, colar", publicar **Nova versão** e F5. Informar o **número de linhas** dos arquivos quando houver risco de colagem duplicada (já aconteceu com `CorrecaoIa.gs`). O guia traz a tabela de linhas de todos os arquivos.
-- Nunca incluir `tdas-2027-02-6ano.json` nem `tdas-fevereiro-2027-7ano.json` nos commits (o usuário disse "não").
 
 ## 3. Linha do tempo
 

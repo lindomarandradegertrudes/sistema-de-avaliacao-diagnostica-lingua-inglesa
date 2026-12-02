@@ -23,19 +23,52 @@ Faça tudo com a sua **conta institucional**.
 | AlunoTeste.gs | 104 | Desempenho.gs | 116 | ProfJogos.html | 641 |
 | Caso.html | 14 | Diarias.gs | 428 | ProfRelJogos.html | 335 |
 | CasoEstilo.html | 257 | Dificuldades.gs | 277 | ProfRelatorios.html | 316 |
-| CasoMotor.html | 889 | Estilo.html | 95 | ProfTda.html | 1170 |
-| Casos.gs | 958 | Fichas.gs | 444 | Professor.html | 1100 |
-| CasosAno.gs | 396 | Gerador.gs | 621 | Questionarios.gs | 638 |
+| CasoMotor.html | 889 | Estilo.html | 109 | ProfTda.html | 1170 |
+| Casos.gs | 958 | Fichas.gs | 444 | Professor.html | 1298 |
+| CasosAno.gs | 396 | Gerador.gs | 621 | Questionarios.gs | 655 |
 | CasosAno6.gs | 579 | Grupos.gs | 131 | Recuperacao.gs | 772 |
 | CasosAno7.gs | 550 | Habilidades.gs | 368 | Reescrita.gs | 323 |
 | CasosAno8.gs | 540 | Manual.html | 466 | Relatorios.gs | 219 |
 | CasosAno9.gs | 561 | Medicao.html | 60 | RelatoriosJogos.gs | 481 |
 | CasosBase.gs | 762 | ProfAlunoTeste.html | 87 | Tda.gs | 677 |
 | CasosPadrao.gs | 287 | ProfDesempenho.html | 101 | Teste.gs | 222 |
-| Ciclos.gs | 329 | ProfDiarias.html | 355 |  |  |
+| Ciclos.gs | 329 | ProfDiarias.html | 355 | Virada.gs | 245 |
 | Codigo.gs | 721 | ProfDificuldades.html | 352 |  |  |
 
 **Atualizando de uma versão bem antiga?** É mais simples trocar **todos** os arquivos da tabela e criar os que ainda não existem no editor (**+ > Script** para `.gs`, **+ > HTML** para `.html`, com o nome sem a extensão).
+
+---
+
+# 📦 Virada de ano (para o início de 2027)
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Virada` | **novo**: + > Script, nome `Virada`, cole o Virada.gs |
+| `Questionarios` | apague tudo e cole a nova versão (.gs) |
+| `Professor` | apague tudo e cole a nova versão (.html) |
+
+## Como usar (só depois de fechar as notas de 2026: a virada apaga os registros do ano e não tem como desfazer)
+1. Cadastre as turmas de 2027 na aba **Turmas** da planilha.
+2. No app, aba **Configurações › 📦 Virada de ano**, **Passo 1 — 📦 Arquivar 2026**: cria a planilha "English Learning App – Arquivo 2026 (…)" com cópia de todas as abas, na mesma pasta do app.
+3. **Passo 2 — Promoção**: cada aluno já vem com a turma sugerida (mesma letra na série seguinte; 9º = 🚪 sai). Ajuste o que precisar (ou use "todos para…" por turma) e **Salvar**. Nenhum aluno pode ficar sem turma.
+4. **Passo 3 — 🔄 Virar para 2027**, no **mesmo dia** do arquivo (ele vale 24 h): o botão só fica ativo com o checklist todo ✅; digite **VIRAR 2027** para confirmar.
+5. O que acontece: os alunos vão para a turma nova (quem sai é removido; o Aluno Teste fica); respostas, notas, grupos, entregas, reescritas, recuperações, entregas diárias, ciclos, jogadas, fichas lidas, rascunhos, aberturas e medições são limpos; todas as TDAs e questionários voltam a **rascunho**. Ficam: configurações, turmas, casos, fichas, habilidades criadas e pacotes da recuperação.
+6. Depois: os novos 6º anos se cadastram pelo link de sempre e você reabre as TDAs/questionários que for usar.
+
+**Correção junto:** "Encerrar tudo" agora fecha também as turmas abertas por tempo.
+
+---
+
+# 🎨 Cor por TDA/questionário e filtro por tipo
+
+| Arquivo no editor | O que fazer |
+|---|---|
+| `Codigo`, `Questionarios`, `Tda` | apague tudo e cole as novas versões (.gs) |
+| `Estilo`, `Professor`, `Aluno` | apague tudo e cole as novas versões (.html) |
+
+## Como usar
+1. **Cor:** no editor (Editar ou + Novo questionário), em **Cor na lista**, escolha um dos 8 tons suaves (azul, verde, amarelo, laranja, rosa, lilás, ciano, cinza) ou **✕** para sem cor, e **Salvar**. A linha fica colorida na sua lista (aba Questionários) e o cartão fica colorido nas listas do aluno (Tarefas e Questionários). A planilha ganha a coluna **cor** na aba Questionarios.
+2. **Filtro:** na aba Questionários, ao lado da série, escolha **TDAs e questionários**, **Só TDAs** ou **Só questionários**. A escolha fica lembrada neste navegador.
 
 ---
 
