@@ -349,6 +349,10 @@
         <hr style="border:0;border-top:1px solid #e9ecef;margin:16px 0">
         <p class="suave pequeno">Passo 2: montar a promoção. Antes, cadastre na aba <strong>Turmas</strong> as turmas do próximo ano. A tela sugere a turma nova de cada aluno (7ºA → 8ºA) e marca o 9º como "sai"; você corrige quem reprovou, mudou de turma ou foi transferido e salva o rascunho. <strong>Os alunos só mudam no passo 3.</strong></p>
         <div class="rodape-modal"><button class="btn" type="button" id="virada-promocao">🎓 Montar a promoção</button></div>
+        <hr style="border:0;border-top:1px solid #e9ecef;margin:16px 0">
+        <p class="suave pequeno">Passo 3: virar o ano. <strong>Apaga dados e não tem volta</strong> (eles ficam só no arquivo do passo 1). Aplica a promoção, remove quem sai, limpa notas, respostas, jogadas, grupos, recuperações, entregas, aulas, períodos, fichas lidas, ciclos de jogos, 2ª chance, rascunhos, aberturas e desempenho, e volta todas as TDAs e questionários a rascunho. Ficam: turmas, configurações, casos, fichas, exercícios, habilidades criadas e o mesmo link do app. Faça depois de fechar as notas do ano.</p>
+        <ul id="virada-checklist" class="pequeno" style="margin:0 0 8px;padding-left:20px"></ul>
+        <div class="rodape-modal"><button class="btn perigo" type="button" id="virada-virar" disabled>🔄 Virar o ano</button></div>
       </div>
     </section>
   </main>
@@ -1091,6 +1095,15 @@
       const v = estado.virada;
       if (!v) return;
       $('virada-arquivar').textContent = '📦 Arquivar ' + v.ano;
+      $('virada-virar').textContent = '🔄 Virar para ' + (v.ano + 1);
+      const p = v.plano || { total: 0, sem: 0, salvo: false };
+      const okArq = !!v.arquivoValido, okPlano = p.salvo && !p.sem;
+      $('virada-checklist').innerHTML = [
+        `<li>${okArq ? '✅' : '❌'} Arquivo feito nas últimas 24 horas (passo 1)</li>`,
+        `<li>${okPlano ? '✅' : '❌'} Promoção salva com todos os alunos ${p.salvo ? `(${p.ficam} continuam, ${p.saem} saem${p.sem ? `, <strong style="color:#c92a2a">${p.sem} sem turma</strong>` : ''})` : '(ainda não salva)'} (passo 2)</li>`,
+        v.virada ? `<li class="suave">Última virada: ${esc(v.virada.ano)} → ${esc(v.virada.ano + 1)} em ${esc(v.virada.quando)}</li>` : '',
+      ].join('');
+      $('virada-virar').disabled = !(okArq && okPlano);
       const a = v.arquivo;
       $('virada-situacao').innerHTML = a
         ? `Último arquivo: <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.nome)}</a> <span class="suave">(${a.abas} abas, ${a.linhas} linhas)</span>`
@@ -1107,7 +1120,7 @@
         $('virada-situacao').textContent = 'Copiando as abas… pode levar até 1 minuto.';
         try {
           const info = await chamar('profArquivarAno');
-          estado.virada = Object.assign({}, estado.virada, { arquivo: info });
+          estado.virada = Object.assign({}, estado.virada, { arquivo: info, arquivoValido: true });
           renderVirada();
           avisar('Arquivo criado no Drive.');
         } catch (e) { renderVirada(); throw e; }
@@ -1181,6 +1194,7 @@
         estado.promocaoAlterada = false;
         renderPromocao();
         avisar('Rascunho da promoção salvo. Os alunos ainda não mudaram de turma.');
+        carregarVirada();
       });
     });
     $('virada-fechar').addEventListener('click', () => {
@@ -1189,6 +1203,35 @@
     });
     $('modal-virada').addEventListener('cancel', (ev) => {
       if (estado.promocaoAlterada && !confirm('Há alterações não salvas na promoção. Fechar mesmo assim?')) ev.preventDefault();
+    });
+
+    // ---------- Virada de ano (etapa 3: virar) ----------
+    $('virada-virar').addEventListener('click', (ev) => {
+      const v = estado.virada;
+      const frase = 'VIRAR ' + (v.ano + 1);
+      const p = v.plano;
+      const digitado = prompt(`ATENÇÃO: isto apaga os registros de ${v.ano} do app e não tem volta (eles ficam só no arquivo).
+
+`
+        + `${p.ficam} alunos mudam de turma e ${p.saem} saem do app. TDAs e questionários voltam a rascunho.
+
+Para confirmar, digite: ${frase}`);
+      if (digitado === null) return;
+      if (digitado.trim().toUpperCase() !== frase) { avisar('Confirmação incorreta. Nada foi alterado.', true); return; }
+      comBotao(ev.target, async () => {
+        const r = await chamar('profVirarAno', digitado);
+        const [resumo, alunos, questionarios] = await Promise.all([chamar('profResumo'), chamar('profListarAlunos'), chamar('profListarQuestionarios')]);
+        Object.assign(estado, { resumo, alunos, questionarios });
+        renderTudo();
+        await carregarVirada();
+        alert(`Ano virado para ${r.novoAno}!
+
+${r.promovidos} alunos mudaram de turma, ${r.sairam} saíram.
+${r.rascunhos} TDAs/questionários voltaram a rascunho.
+${r.limpas.length} abas de registros limpas.
+
+Aperte F5 para recarregar o painel.`);
+      });
     });
 
     async function salvarChave(botao, chave) {
