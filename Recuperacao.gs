@@ -156,7 +156,7 @@ function alvosRecuperacao_(q, emails, pre) {
 
 /** Indica (ou tira a indicação de) alunos para a recuperação. Quem já começou não pode ser retirado. */
 function profIndicarRecuperacao(id, emails, indicar) {
-  return comTempos_(function () { return profIndicarRecuperacao_(id, emails, indicar); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profIndicarRecuperacao_(id, emails, indicar); }); });
 }
 
 function profIndicarRecuperacao_(id, emails, indicar) {
@@ -194,7 +194,7 @@ function profTirarRecuperacao(id, emails) {
 
 /** Libera agora, por 1 hora, para os alunos marcados (indica quem ainda não estava indicado). */
 function profLiberarRecuperacao(id, emails) {
-  return comTempos_(function () { return profLiberarRecuperacao_(id, emails); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profLiberarRecuperacao_(id, emails); }); });
 }
 
 function profLiberarRecuperacao_(id, emails) {
@@ -226,7 +226,7 @@ function profLiberarRecuperacao_(id, emails) {
 
 /** Encerra a liberação agora (para os alunos marcados). */
 function profEncerrarRecuperacao(id, emails) {
-  return comTempos_(function () { return profEncerrarRecuperacao_(id, emails); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profEncerrarRecuperacao_(id, emails); }); });
 }
 
 function profEncerrarRecuperacao_(id, emails) {
@@ -319,7 +319,12 @@ function montarTreinoRec_(q, r, hab, tentativa) {
  * Próximo passo da recuperação do aluno: continua o treino em andamento, monta a 2ª tentativa
  * (se ficou abaixo de 70) ou o treino da próxima habilidade. Devolve { url } ou { fim: true }.
  */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoRecuperacaoProximo(qid) {
+  return comTempos_(function () { return alunoRecuperacaoProximoMedido_(qid); });
+}
+
+function alunoRecuperacaoProximoMedido_(qid) {
   const eu = jogador_();
   if (eu.professor || eu.teste) throw new Error('A recuperação é feita pelo aluno indicado.');
   const q = buscarTda_(qid);
@@ -604,7 +609,12 @@ function exigirAvaliacaoAberta_(qid, email, travado) {
 }
 
 /** Começa (ou continua, se recarregou a página) as 10 atividades. */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoRecAvaliacao(qid) {
+  return comTempos_(function () { return alunoRecAvaliacaoMedido_(qid); });
+}
+
+function alunoRecAvaliacaoMedido_(qid) {
   const eu = jogador_();
   if (eu.professor || eu.teste) throw new Error('A recuperação é feita pelo aluno indicado.');
   const q = buscarTda_(qid);
@@ -626,7 +636,12 @@ function alunoRecAvaliacao(qid) {
 }
 
 /** Uma resposta por questão, sem voltar e sem dicas: acertou vale 1, errou vale 0. */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoRecResponder(qid, numero, opcao, saidas) {
+  return comTempos_(function () { return alunoRecResponderMedido_(qid, numero, opcao, saidas); });
+}
+
+function alunoRecResponderMedido_(qid, numero, opcao, saidas) {
   const eu = jogador_();
   if (eu.professor || eu.teste) throw new Error('A recuperação é feita pelo aluno indicado.');
   return comTrava_(function () {
@@ -716,7 +731,7 @@ function textoTreinosRec_(treinos) {
  * As respostas já dadas continuam valendo; o aluno faz só as que faltaram, quando o professor liberar de novo.
  */
 function profReabrirAvaliacaoRec(id, email) {
-  return comTempos_(function () { return profReabrirAvaliacaoRec_(id, email); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profReabrirAvaliacaoRec_(id, email); }); });
 }
 
 function profReabrirAvaliacaoRec_(id, email) {

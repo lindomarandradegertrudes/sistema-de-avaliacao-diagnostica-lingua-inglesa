@@ -215,19 +215,38 @@ function aba_(nome) {
 }
 
 // ============================================================
-// Cache das abas que mudam pouco (até 1 minuto, decidido com o professor)
-// Leitura: lerTabela_ usa a memória desta execução e o CacheService (60 s, compactado em partes).
+// Cache das abas que mudam pouco (até 10 minutos, decidido com o professor em 02/12; antes 1 minuto)
+// Leitura: lerTabela_ usa a memória desta execução e o CacheService (600 s, compactado em partes).
+// Proteção: cada aba tem uma "versão" no cache (ver:<aba>), trocada a cada gravação. Quem leu a planilha
+// só guarda a cópia se a versão não mudou durante a leitura (senão guardaria por 10 min um retrato antigo).
 // Gravação: toda gravação passa por aba_ / garantirAba_, que limpam o cache da aba na hora.
 // Busca por id que não acha no cache (ex.: treino recém-criado) relê a planilha antes de dar erro.
 // ============================================================
 
 const ABAS_EM_CACHE_ = { Casos: true, Questionarios: true, Turmas: true, Alunos: true, Config: true, Ciclos: true, Fichas: true, HabilidadesExtras: true };
-const CACHE_ABAS_SEG = 60;
+const CACHE_ABAS_SEG = 600;
 const PARTE_CACHE_ = 90000;
 var MEMO_TABELAS_ = {};
 var LEITURA_FRESCA_ = false;
 // Ações que só leem (abrir o painel, abrir caso/TDA, resultados): cada aba é lida uma vez por clique.
 var MEMO_LEITURA_ = false;
+// Ações do professor que gravam e depois devolvem os alunos afetados (indicar, liberar, corrigir…):
+// as abas lidas dentro da trava são reaproveitadas depois dela, menos as que a ação gravou (ESCRITAS_).
+var MANTER_LEITURAS_ = false;
+var ESCRITAS_ = {};
+
+function comLeiturasDaTrava_(fn) {
+  const antes = [MEMO_LEITURA_, MANTER_LEITURAS_, ESCRITAS_];
+  MEMO_LEITURA_ = true;
+  MANTER_LEITURAS_ = true;
+  ESCRITAS_ = {};
+  try { return fn(); } finally {
+    MEMO_LEITURA_ = antes[0];
+    MANTER_LEITURAS_ = antes[1];
+    ESCRITAS_ = antes[2];
+    if (!MANTER_LEITURAS_) MEMO_TABELAS_ = {};
+  }
+}
 
 function comLeituraUnica_(fn) {
   const antes = MEMO_LEITURA_;
@@ -240,8 +259,13 @@ function comLeituraUnica_(fn) {
 
 function invalidarCacheAba_(nome) {
   delete MEMO_TABELAS_[nome];
+  if (MANTER_LEITURAS_) ESCRITAS_[nome] = true; // daqui em diante, esta aba é sempre relida da planilha
   if (!ABAS_EM_CACHE_[nome]) return;
-  try { CacheService.getScriptCache().remove('tab:' + nome); } catch (e) { /* sem cache: segue */ }
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.put('ver:' + nome, String(Date.now()) + Math.random(), 21600);
+    cache.remove('tab:' + nome);
+  } catch (e) { /* sem cache: segue */ }
 }
 
 /**
@@ -262,9 +286,11 @@ function excluirLinhas_(aba, linhas) {
 
 /** Lê uma aba como lista de objetos. Datas viram texto (google.script.run não transporta Date). */
 function lerTabela_(nome) {
+  // Aba gravada nesta ação: sempre da planilha, sem guardar na memória.
+  if (ESCRITAS_[nome]) return lerTabelaPlanilha_(nome);
   if (!ABAS_EM_CACHE_[nome]) {
     // Abas que mudam o tempo todo (respostas, jogadas, entregas…): sem cache; nas ações só de leitura, uma leitura por clique.
-    if (!MEMO_LEITURA_ || LEITURA_FRESCA_) return lerTabelaPlanilha_(nome);
+    if (!MEMO_LEITURA_ || (LEITURA_FRESCA_ && !MANTER_LEITURAS_)) return lerTabelaPlanilha_(nome);
     if (!MEMO_TABELAS_[nome]) MEMO_TABELAS_[nome] = lerTabelaPlanilha_(nome);
     return MEMO_TABELAS_[nome].map(function (o) { return Object.assign({}, o); });
   }
@@ -277,8 +303,11 @@ function lerTabelaCache_(nome) {
   let cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) { return lerTabelaPlanilha_(nome); }
   const t0 = Date.now();
+  let versao = null;
   try {
-    const n = Number(cache.get('tab:' + nome));
+    const cab = cache.getAll(['tab:' + nome, 'ver:' + nome]);
+    versao = cab['ver:' + nome] || '';
+    const n = Number(cab['tab:' + nome]);
     if (n > 0) {
       const chaves = [];
       for (let i = 0; i < n; i++) chaves.push('tab:' + nome + ':' + i);
@@ -299,7 +328,9 @@ function lerTabelaCache_(nome) {
     const partes = {};
     let n = 0;
     for (let i = 0; i < texto.length; i += PARTE_CACHE_) partes['tab:' + nome + ':' + (n++)] = texto.slice(i, i + PARTE_CACHE_);
-    if (n <= 80) {
+    // Alguém gravou a aba enquanto ela era lida: não guarda (a próxima leitura busca de novo).
+    const mudou = versao === null || (cache.get('ver:' + nome) || '') !== versao;
+    if (n <= 80 && !mudou) {
       cache.putAll(partes, CACHE_ABAS_SEG);
       cache.put('tab:' + nome, String(n), CACHE_ABAS_SEG);
     }
@@ -363,7 +394,8 @@ function comTrava_(fn) {
   MEMO_TABELAS_ = {};
   try { return fn(); } finally {
     LEITURA_FRESCA_ = antes;
-    MEMO_TABELAS_ = {};
+    // Nas ações com comLeiturasDaTrava_, o que foi lido aqui (fresco) serve para montar a resposta.
+    if (!MANTER_LEITURAS_) MEMO_TABELAS_ = {};
     trava.releaseLock();
   }
 }
@@ -502,12 +534,22 @@ function validarTurma_(turma) {
 // ============================================================
 
 /** Painel do aluno em duas partes: este devolve o que é leve; as missões vêm em seguida (alunoMissoesPainel). */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoObterEstado() {
+  return comTempos_(function () { return alunoObterEstadoMedido_(); });
+}
+
+function alunoObterEstadoMedido_() {
   return comLeituraUnica_(alunoObterEstado_);
 }
 
 /** Missões, ciclos, Trilha Base e Meu reforço (a parte mais pesada do painel), pedidas logo depois. */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoMissoesPainel() {
+  return comTempos_(function () { return alunoMissoesPainelMedido_(); });
+}
+
+function alunoMissoesPainelMedido_() {
   return comLeituraUnica_(function () {
     const email = usuarioAtual_();
     validarAluno_(email, lerConfig_());

@@ -213,7 +213,12 @@ function alunoTdas_(email, turma) {
     .sort(function (a, b) { return b.mes.localeCompare(a.mes); });
 }
 
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoAbrirTda(id) {
+  return comTempos_(function () { return alunoAbrirTdaMedido_(id); });
+}
+
+function alunoAbrirTdaMedido_(id) {
   return comLeituraUnica_(function () { return alunoAbrirTda_(id); });
 }
 
@@ -255,7 +260,12 @@ function alunoAbrirTda_(id) {
  * Envia (ou reenvia) a TDA. dados: { texto, link, manterAnexos:[ids], arquivos:[{nome, tipo, base64}] }.
  * No modo grupo, a entrega vale para todo o grupo e qualquer integrante pode atualizá-la.
  */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoEnviarTda(id, dados) {
+  return comTempos_(function () { return alunoEnviarTdaMedido_(id, dados); });
+}
+
+function alunoEnviarTdaMedido_(id, dados) {
   const aluno = alunoAtual_();
   const q = buscarTda_(id);
   if (q.serie !== serieDaTurma_(aluno.turma)) throw new Error('Esta TDA não é da sua série.');
@@ -425,7 +435,12 @@ function tdaComTempoAberta_(id) {
 }
 
 /** Salvamento automático do texto, título e link (TDA com tempo). */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoSalvarRascunhoTda(id, dados) {
+  return comTempos_(function () { return alunoSalvarRascunhoTdaMedido_(id, dados); });
+}
+
+function alunoSalvarRascunhoTdaMedido_(id, dados) {
   const x = tdaComTempoAberta_(id);
   const q = x.q, aluno = x.aluno;
   dados = dados || {};
@@ -579,7 +594,7 @@ function profEntregaTda_(id, turma, chave, qual) {
 /** Grava a correção (níveis 1–4 por critério + comentário) para um ou mais alunos. */
 /** feedback (opcional): o feedback detalhado revisado (correção com IA ou escrito pelo professor). */
 function profCorrigirTda(id, emails, niveis, comentario, feedback) {
-  return comTempos_(function () { return profCorrigirTda_(id, emails, niveis, comentario, feedback); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profCorrigirTda_(id, emails, niveis, comentario, feedback); }); });
 }
 
 function profCorrigirTda_(id, emails, niveis, comentario, feedback) {
@@ -617,7 +632,7 @@ function profCorrigirTda_(id, emails, niveis, comentario, feedback) {
 }
 
 function profApagarCorrecaoTda(id, emails) {
-  return comTempos_(function () { return profApagarCorrecaoTda_(id, emails); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profApagarCorrecaoTda_(id, emails); }); });
 }
 
 function profApagarCorrecaoTda_(id, emails) {

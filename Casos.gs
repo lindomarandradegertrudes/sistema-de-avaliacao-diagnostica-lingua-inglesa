@@ -501,7 +501,12 @@ function alunoMissoes_(email, turma) {
 }
 
 /** Abre o caso: continua a jogada em andamento ou mostra a última concluída. */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoAbrirCaso(id) {
+  return comTempos_(function () { return alunoAbrirCasoMedido_(id); });
+}
+
+function alunoAbrirCasoMedido_(id) {
   return comLeituraUnica_(function () { return alunoAbrirCaso_(id); });
 }
 
@@ -556,7 +561,12 @@ function alunoAbrirCaso_(id) {
 }
 
 /** Começa de novo. Para o aluno, só depois de concluir; a partir da 2ª jogada é treino (não vale nota). */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoNovaJogada(id) {
+  return comTempos_(function () { return alunoNovaJogadaMedido_(id); });
+}
+
+function alunoNovaJogadaMedido_(id) {
   const eu = jogador_();
   const caso = buscarCaso_(id);
   if (!eu.professor && !eu.teste && caso.status !== 'aberto') throw new Error('Este caso não está disponível agora.');
@@ -603,7 +613,12 @@ function comTravaDoUsuario_(fn) {
 }
 
 /** Confere um cadeado. Resposta incompleta não custa pontos. */
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoVerificar(jogadaId, indice, respostas) {
+  return comTempos_(function () { return alunoVerificarMedido_(jogadaId, indice, respostas); });
+}
+
+function alunoVerificarMedido_(jogadaId, indice, respostas) {
   return comTravaDoUsuario_(function () {
     const x = minhaJogada_(jogadaId);
     const j = x.j, caso = x.caso, eu = x.eu;
@@ -648,7 +663,12 @@ function avancar_(j) {
   if (proxima === -1) { j.status = 'concluido'; j.concluido_em = new Date(); }
 }
 
+/** Medida por dentro na aba ⚡ Desempenho (comTempos_). */
 function alunoDica(jogadaId, indice) {
+  return comTempos_(function () { return alunoDicaMedido_(jogadaId, indice); });
+}
+
+function alunoDicaMedido_(jogadaId, indice) {
   return comTravaDoUsuario_(function () {
     const x = minhaJogada_(jogadaId);
     const j = x.j, caso = x.caso;

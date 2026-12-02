@@ -24,16 +24,16 @@ Faça tudo com a sua **conta institucional**.
 | Caso.html | 14 | Diarias.gs | 428 | ProfRelJogos.html | 335 |
 | CasoEstilo.html | 257 | Dificuldades.gs | 277 | ProfRelatorios.html | 316 |
 | CasoMotor.html | 889 | Estilo.html | 109 | ProfTda.html | 1170 |
-| Casos.gs | 958 | Fichas.gs | 444 | Professor.html | 1298 |
+| Casos.gs | 978 | Fichas.gs | 444 | Professor.html | 1298 |
 | CasosAno.gs | 396 | Gerador.gs | 621 | Questionarios.gs | 655 |
-| CasosAno6.gs | 579 | Grupos.gs | 131 | Recuperacao.gs | 772 |
+| CasosAno6.gs | 579 | Grupos.gs | 131 | Recuperacao.gs | 787 |
 | CasosAno7.gs | 550 | Habilidades.gs | 368 | Reescrita.gs | 323 |
 | CasosAno8.gs | 540 | Manual.html | 466 | Relatorios.gs | 219 |
 | CasosAno9.gs | 561 | Medicao.html | 60 | RelatoriosJogos.gs | 481 |
-| CasosBase.gs | 762 | ProfAlunoTeste.html | 87 | Tda.gs | 677 |
+| CasosBase.gs | 762 | ProfAlunoTeste.html | 87 | Tda.gs | 692 |
 | CasosPadrao.gs | 287 | ProfDesempenho.html | 101 | Teste.gs | 222 |
 | Ciclos.gs | 329 | ProfDiarias.html | 355 | Virada.gs | 245 |
-| Codigo.gs | 721 | ProfDificuldades.html | 352 |  |  |
+| Codigo.gs | 763 | ProfDificuldades.html | 352 |  |  |
 
 **Atualizando de uma versão bem antiga?** É mais simples trocar **todos** os arquivos da tabela e criar os que ainda não existem no editor (**+ > Script** para `.gs`, **+ > HTML** para `.html`, com o nome sem a extensão).
 

@@ -201,7 +201,7 @@ function profPedidoCorrecaoIa_(id, emails, alvo) {
 
 /** Confere a resposta do claude.ai e guarda os rascunhos. Devolve { dados, importados, avisos }. */
 function profImportarCorrecaoIa(id, texto) {
-  return comTempos_(function () { return profImportarCorrecaoIa_(id, texto); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profImportarCorrecaoIa_(id, texto); }); });
 }
 
 function profImportarCorrecaoIa_(id, texto) {

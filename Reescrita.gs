@@ -261,7 +261,7 @@ function resumoReescritaProf_(e, nomes) {
 }
 
 function profCorrigirReescrita(id, emails, niveis, comentario, feedback) {
-  return comTempos_(function () { return profCorrigirReescrita_(id, emails, niveis, comentario, feedback); });
+  return comTempos_(function () { return comLeiturasDaTrava_(function () { return profCorrigirReescrita_(id, emails, niveis, comentario, feedback); }); });
 }
 
 function profCorrigirReescrita_(id, emails, niveis, comentario, feedback) {
