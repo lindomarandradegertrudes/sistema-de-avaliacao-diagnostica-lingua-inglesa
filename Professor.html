@@ -346,6 +346,9 @@
         <p class="suave pequeno">Passo 1: arquivar o ano. Cria no seu Drive (na mesma pasta da planilha do app) uma planilha nova com a cópia de todas as abas: alunos, notas, respostas, jogadas, grupos, recuperações, entregas… <strong>Nada muda no app</strong>: pode arquivar quantas vezes quiser. A virada em si (promover alunos e limpar o ano) virá nas próximas etapas e só será liberada com um arquivo feito nas últimas 24 horas.</p>
         <p id="virada-situacao" class="pequeno">Carregando…</p>
         <div class="rodape-modal"><button class="btn primario" type="button" id="virada-arquivar">📦 Arquivar o ano</button></div>
+        <hr style="border:0;border-top:1px solid #e9ecef;margin:16px 0">
+        <p class="suave pequeno">Passo 2: montar a promoção. Antes, cadastre na aba <strong>Turmas</strong> as turmas do próximo ano. A tela sugere a turma nova de cada aluno (7ºA → 8ºA) e marca o 9º como "sai"; você corrige quem reprovou, mudou de turma ou foi transferido e salva o rascunho. <strong>Os alunos só mudam no passo 3.</strong></p>
+        <div class="rodape-modal"><button class="btn" type="button" id="virada-promocao">🎓 Montar a promoção</button></div>
       </div>
     </section>
   </main>
@@ -388,6 +391,17 @@
       <button class="btn perigo" type="button" id="ab-encerrar">■ Encerrar agora</button>
       <button class="btn primario" type="button" id="ab-abrir">▶ Abrir agora</button>
     </div>
+  </dialog>
+
+  <dialog id="modal-virada" style="width:min(900px, calc(100vw - 32px))">
+    <div class="linha" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+      <h2 style="margin:0" id="virada-titulo">🎓 Promoção</h2>
+      <span class="espaco"></span>
+      <button class="btn primario" type="button" id="virada-salvar">Salvar rascunho</button>
+      <button class="btn" type="button" id="virada-fechar">Fechar</button>
+    </div>
+    <p class="pequeno" id="virada-resumo" style="margin:0 0 8px"></p>
+    <div id="virada-conteudo" style="max-height:65vh;overflow-y:auto"></div>
   </dialog>
 
   <dialog id="modal-json">
@@ -1098,6 +1112,83 @@
           avisar('Arquivo criado no Drive.');
         } catch (e) { renderVirada(); throw e; }
       });
+    });
+
+    // ---------- Virada de ano (etapa 2: plano de promoção) ----------
+    const SAI = 'SAI';
+    function opcoesTurmaNova(sel) {
+      const t = estado.promocao.turmas;
+      const grupos = ['6º', '7º', '8º', '9º'].map((se) => {
+        const ts = t.filter((x) => x.serie === se);
+        return ts.length ? `<optgroup label="${se} ano">${ts.map((x) => `<option value="${esc(x.turma)}"${x.turma === sel ? ' selected' : ''}>${esc(x.turma)}</option>`).join('')}</optgroup>` : '';
+      }).join('');
+      return `<option value=""${!sel ? ' selected' : ''}>— escolher —</option>${grupos}<option value="${SAI}"${sel === SAI ? ' selected' : ''}>🚪 Sai da escola</option>`;
+    }
+    function resumoPromocao() {
+      const al = estado.promocao.alunos;
+      const sai = al.filter((a) => a.nova === SAI).length;
+      const sem = al.filter((a) => !a.nova).length;
+      const ficam = al.length - sai - sem;
+      $('virada-resumo').innerHTML = `<strong>${ficam}</strong> continuam · <strong>${sai}</strong> saem · `
+        + (sem ? `<strong style="color:#c92a2a">${sem} sem turma escolhida</strong>` : '<span style="color:#2b8a3e">todos com turma escolhida ✅</span>')
+        + (estado.promocaoAlterada ? ' · <strong style="color:#e67700">alterações não salvas</strong>' : (estado.promocao.temRascunho ? ' · <span class="suave">rascunho salvo</span>' : ' · <span class="suave">ainda não salvo (só a sugestão)</span>'));
+      document.querySelectorAll('#virada-conteudo tr[data-email]').forEach((tr) => {
+        const a = al.find((x) => x.email === tr.dataset.email);
+        tr.style.background = !a.nova ? '#fff5f5' : (a.nova === SAI ? '#f8f9fa' : '');
+      });
+    }
+    function renderPromocao() {
+      const p = estado.promocao;
+      $('virada-titulo').textContent = '🎓 Promoção para ' + (p.ano + 1);
+      const porTurma = {};
+      p.alunos.forEach((a) => (porTurma[a.turma] = porTurma[a.turma] || []).push(a));
+      const nomes = Object.keys(porTurma).sort((x, y) => x.localeCompare(y));
+      $('virada-conteudo').innerHTML = nomes.length ? nomes.map((t) => `
+        <h3 class="linha" style="margin:16px 0 6px;gap:8px;flex-wrap:wrap">${esc(t || 'sem turma')} <span class="suave pequeno">(${porTurma[t].length} alunos)</span>
+          <span class="espaco"></span><span class="pequeno suave">todos para</span>
+          <select data-turma-toda="${esc(t)}"><option value="">—</option>${opcoesTurmaNova('').replace('<option value="" selected>— escolher —</option>', '')}</select></h3>
+        <table><tbody>${porTurma[t].map((a) => `<tr data-email="${esc(a.email)}"><td>${esc(a.nome)}</td><td style="width:220px"><select data-aluno="${esc(a.email)}">${opcoesTurmaNova(a.nova)}</select></td></tr>`).join('')}</tbody></table>`).join('')
+        : '<p class="suave">Nenhum aluno cadastrado.</p>';
+      resumoPromocao();
+    }
+    $('virada-conteudo').addEventListener('change', (ev) => {
+      const el = ev.target;
+      if (el.dataset.aluno) {
+        estado.promocao.alunos.find((a) => a.email === el.dataset.aluno).nova = el.value;
+      } else if (el.dataset.turmaToda !== undefined) {
+        if (!el.value) return;
+        estado.promocao.alunos.filter((a) => a.turma === el.dataset.turmaToda).forEach((a) => (a.nova = el.value));
+        document.querySelectorAll('#virada-conteudo select[data-aluno]').forEach((s) => {
+          const a = estado.promocao.alunos.find((x) => x.email === s.dataset.aluno);
+          if (a.turma === el.dataset.turmaToda) s.value = a.nova;
+        });
+        el.value = '';
+      } else return;
+      estado.promocaoAlterada = true;
+      resumoPromocao();
+    });
+    $('virada-promocao').addEventListener('click', (ev) => {
+      comBotao(ev.target, async () => {
+        estado.promocao = await chamar('profPlanoVirada');
+        estado.promocaoAlterada = false;
+        renderPromocao();
+        $('modal-virada').showModal();
+      });
+    });
+    $('virada-salvar').addEventListener('click', (ev) => {
+      comBotao(ev.target, async () => {
+        estado.promocao = await chamar('profSalvarPlanoVirada', estado.promocao.alunos.map((a) => ({ email: a.email, nova: a.nova })));
+        estado.promocaoAlterada = false;
+        renderPromocao();
+        avisar('Rascunho da promoção salvo. Os alunos ainda não mudaram de turma.');
+      });
+    });
+    $('virada-fechar').addEventListener('click', () => {
+      if (estado.promocaoAlterada && !confirm('Há alterações não salvas na promoção. Fechar mesmo assim?')) return;
+      $('modal-virada').close();
+    });
+    $('modal-virada').addEventListener('cancel', (ev) => {
+      if (estado.promocaoAlterada && !confirm('Há alterações não salvas na promoção. Fechar mesmo assim?')) ev.preventDefault();
     });
 
     async function salvarChave(botao, chave) {
