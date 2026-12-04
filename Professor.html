@@ -354,6 +354,13 @@
         <ul id="virada-checklist" class="pequeno" style="margin:0 0 8px;padding-left:20px"></ul>
         <div class="rodape-modal"><button class="btn perigo" type="button" id="virada-virar" disabled>🔄 Virar o ano</button></div>
       </div>
+
+      <div class="cartao" id="cartao-exportar">
+        <h2>🚚 Exportar para o app novo</h2>
+        <p class="suave pequeno">Baixa no seu computador um arquivo <strong>.json</strong> com todas as abas da planilha (alunos, turmas, questionários, TDAs, respostas, casos, jogadas, ciclos, grupos, entregas, recuperações, diárias, fichas…), para importar no app novo (aba ALUNOS → Importar do app antigo). <strong>Nada muda aqui</strong>: pode exportar quantas vezes quiser. A chave da API não vai no arquivo. Guarde o arquivo com cuidado: ele tem os dados dos alunos.</p>
+        <p id="exportar-situacao" class="pequeno"></p>
+        <div class="rodape-modal"><button class="btn primario" type="button" id="exportar-novo">🚚 Exportar para o app novo</button></div>
+      </div>
     </section>
   </main>
 
@@ -1131,6 +1138,39 @@
         } catch (e) { renderVirada(); throw e; }
       });
     });
+
+    // ---------- Exportar para o app novo (todas as abas num .json, por partes) ----------
+    $('exportar-novo').addEventListener('click', (ev) => comBotao(ev.target, async () => {
+      const sit = $('exportar-situacao');
+      try {
+        const info = await chamar('profExportarInfo');
+        const abas = {};
+        let total = 0;
+        for (const a of info.abas) {
+          let inicio = 2, cabecalho = [];
+          const linhas = [];
+          do {
+            sit.textContent = `Copiando ${a.nome}… (${total} linhas até agora)`;
+            const p = JSON.parse(await chamar('profExportarParte', a.nome, inicio));
+            if (p.cabecalho.length) cabecalho = p.cabecalho;
+            p.linhas.forEach((l) => linhas.push(l));
+            total += p.linhas.length;
+            inicio = p.proximo;
+          } while (inicio);
+          abas[a.nome] = { cabecalho, linhas };
+        }
+        const dados = { app: 'English Learning App (Apps Script)', formato: 1, ano: info.ano, virada: info.virada, geradoEm: info.geradoEm, linhas: total, abas };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(dados)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `App antigo - English Learning App - ${info.quando}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        sit.innerHTML = `✅ Arquivo baixado: <strong>${esc(link.download)}</strong> (${Object.keys(abas).length} abas, ${total} linhas).`;
+      } catch (e) { sit.textContent = 'A exportação parou: ' + e.message + ' Tente de novo.'; throw e; }
+    }));
 
     // ---------- Virada de ano (etapa 2: plano de promoção) ----------
     const SAI = 'SAI';

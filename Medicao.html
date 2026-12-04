@@ -57,7 +57,7 @@
     }
     /* Ações que podem ser repetidas sem risco depois de uma queda de conexão: só leem, ou repetir não muda nada
        (o cadeado leva um número de pedido e não cobra duas vezes). Gravações ficam de fora: o pedido pode ter chegado. */
-    var SEGURAS = /^(prof(Resumo|Listar\w+|Resultados\w*|TdaResultados|EntregaTda|VerRascunhoIa|VerPacoteRec|RespostasRecuperacao|HabilidadesTda|Fichas|FichaHabilidades|MapaTurma|MaterialHabilidades|PlanoVirada|InfoVirada|Desempenho|DiariasDados|PlanilhaDiarias|LinksAlunoTeste|Pedido\w+|MontarPedido|GeradorOpcoes|GruposResumo|GruposTurma|EvolucaoAluno|Rel\w+|RelatorioGeral|RelatorioRecuperacoes)|aluno(ObterEstado|MissoesPainel|AbrirTda|AbrirQuestionario|AbrirCaso|Manual|FichaHabilidade|MarcarFichasLidas|Verificar)|teste(ObterEstado|AbrirQuestionario|AbrirTda))$/;
+    var SEGURAS = /^(prof(Resumo|Listar\w+|Resultados\w*|TdaResultados|EntregaTda|VerRascunhoIa|VerPacoteRec|RespostasRecuperacao|HabilidadesTda|Fichas|FichaHabilidades|MapaTurma|MaterialHabilidades|PlanoVirada|InfoVirada|Exportar\w+|Desempenho|DiariasDados|PlanilhaDiarias|LinksAlunoTeste|Pedido\w+|MontarPedido|GeradorOpcoes|GruposResumo|GruposTurma|EvolucaoAluno|Rel\w+|RelatorioGeral|RelatorioRecuperacoes)|aluno(ObterEstado|MissoesPainel|AbrirTda|AbrirQuestionario|AbrirCaso|Manual|FichaHabilidade|MarcarFichasLidas|Verificar)|teste(ObterEstado|AbrirQuestionario|AbrirTda))$/;
     /* Tentar de novo sozinho? Fila na trava: sempre (nada foi gravado). Queda de conexão ou DEADLINE: só nas ações seguras. */
     function podeRepetir(fn, e) {
       var msg = String((e && e.message) || '');
